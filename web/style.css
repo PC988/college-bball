@@ -388,7 +388,7 @@ button:not(:disabled):active, button.pressed { filter: brightness(.9); }
 .o-p { color: #6d2fb3 !important; } .ovr-badge.o-p { background: #ece0fa; }
 .o-y { color: #9a6a00 !important; } .ovr-badge.o-y { background: #ffeeb0; }
 .o-r { color: #c21d1d !important; } .ovr-badge.o-r { background: #ffd9d6; box-shadow: 0 0 0 1px #e8453c55; }
-.ovn { font-weight: 800; }
+.ovn, .drow .dn b.ovn { font-weight: 800; display: inline; white-space: normal; }
 /* player card header: color and pattern by OVR tier */
 .phead { padding: 12px; border-radius: 16px; border: 1px solid #0000000f; position: relative; overflow: hidden; }
 .phead h2, .phead .muted { position: relative; }
