@@ -68,15 +68,17 @@ const store = {
 const save = () => store.set(C.serializeCampaign(ctx));
 // ---------- save backup: export to a file, import from one ----------
 async function exportText(text, name) {
-  const file = new File([text], name, { type: 'application/json' });
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  // Shared as plain text (.txt): iPhone/Android share sheets refuse .json files, which hid Dropbox and Files.
+  // The share sheet lists Dropbox (if the app is installed), Save to Files, Mail, AirDrop. Import reads it back as JSON.
+  const file = new File([text], name, { type: 'text/plain' });
+  try { if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 function exportSave() {
   const st = ctx.state;
-  exportText(C.serializeCampaign(ctx), `hoops-${ctx.school.abbr || st.schoolId}-${st.year}-day${st.day}.json`.toLowerCase());
+  exportText(C.serializeCampaign(ctx), `hoops-${ctx.school.abbr || st.schoolId}-${st.year}-day${st.day}.txt`.toLowerCase());
 }
 // Dropbox share links (www.dropbox.com/s/... or /scl/fi/...?rlkey=..&dl=0) point at a web page. The same path on
 // dl.dropboxusercontent.com is the raw file and allows cross-site reads, so convert, keep rlkey, drop dl.
@@ -155,7 +157,7 @@ function startScreen() {
     $('continueBtn').onclick = () => { $('continueBtn').textContent = 'Loading...'; setTimeout(() => {
       // a save that fails to load is never deleted: show why and offer to export it
       try { ctx = C.loadCampaign(saved); enterGame(); }
-      catch (e) { $('continueBtn').textContent = 'Continue saved game'; $('loadErr').classList.remove('hidden'); $('loadErr').innerHTML = `Your save could not be loaded (${esc(e.message)}). It has NOT been deleted. <button class="btn wide" id="errExport">Download it as a file</button>`; $('errExport').onclick = () => exportText(saved, 'hoops-save-backup.json'); }
+      catch (e) { $('continueBtn').textContent = 'Continue saved game'; $('loadErr').classList.remove('hidden'); $('loadErr').innerHTML = `Your save could not be loaded (${esc(e.message)}). It has NOT been deleted. <button class="btn wide" id="errExport">Download it as a file</button>`; $('errExport').onclick = () => exportText(saved, 'hoops-save-backup.txt'); }
     }, 30); };
   }
   let auto = false; try { auto = sessionStorage.getItem('cbbm-autocontinue') === '1'; sessionStorage.removeItem('cbbm-autocontinue'); } catch { /* ignore */ }
@@ -764,7 +766,8 @@ function sheetSignings() {
 function sheetMenu() {
   return `<h2>Menu</h2><div class="note">Scout: ${esc(ctx.state.scout.name)} · accuracy ${ctx.state.scout.accuracy}, efficiency ${ctx.state.scout.efficiency}, charisma ${ctx.state.scout.charisma}, speed ${ctx.state.scout.speed}</div>
     <div class="note">Your game saves automatically on this device. Updates to the game never delete it. Export a copy now and then as a backup, or to move your career to another device.</div>
-    <div class="two"><button class="btn" data-export>Export save</button><button class="btn" data-import>Import save</button></div>
+    <div class="two"><button class="btn" data-export>Save to Dropbox / Files</button><button class="btn" data-import>Import save</button></div>
+    <div class="note">Export opens your phone's share sheet: pick Dropbox, or Save to Files. Import takes the file back from Files or Dropbox.</div>
     <div class="linkrow"><input id="menuLink" type="url" placeholder="Or paste a Dropbox link to a save" autocomplete="off"><button class="btn" data-importlink>Import</button></div>
     <button class="btn wide" data-new2>Start a new game</button>
     <div class="note" style="text-align:center">College Hoops Manager ${VERSION}</div>`;
