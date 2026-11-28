@@ -560,7 +560,7 @@ function cardFor(r, o) {
   const sd = opt.scout ? C.scoutDepth(ctx, r.id) : null;
   const col = school ? hsColor(r.hsTeam) : null;
   return `<button class="card${school ? ' hs' : ''}" data-open="${r.id}" ${col ? `style="--hs:${col}"` : ''}><span class="pos s${shownStars(r)}">${r.pos}</span>
-    <span><div class="nm">${nmB(r)}</div><div class="meta">${school ? `<b class="hsn">${esc(ctx.hsTeams[r.hsTeam].name)}</b> · ` : ''}${rankTxt(r)} · ${fmtHeight(r.ht)} · ${r.state} · OVR ${ovc(e.ovr)}</div>${sd ? `<div class="meta scouted">${sd.at ? `<b>Seen live:</b> ${esc(sd.at)} · ` : ''}${sd.seen}/12 skills${sd.exact ? ` (${sd.exact} exact)` : ''}${sd.traits ? ` · ${sd.traits} traits` : ''}${sd.visits ? ` · ${sd.visits} visit${sd.visits > 1 ? 's' : ''}` : ''}</div>` : ''}</span>
+    <span><div class="nm">${nmB(r)}</div><div class="meta">${school ? `<b class="hsn">${esc(ctx.hsTeams[r.hsTeam].name)}</b> · ` : ''}${rankTxt(r)} · ${fmtHeight(r.ht)} · ${r.state} · OVR ${e.full ? ovc(e.ovr) : e.ovr}</div>${sd ? `<div class="meta scouted">${sd.at ? `<b>Seen live:</b> ${esc(sd.at)} · ` : ''}${sd.seen}/12 skills${sd.exact ? ` (${sd.exact} exact)` : ''}${sd.traits ? ` · ${sd.traits} traits` : ''}${sd.visits ? ` · ${sd.visits} visit${sd.visits > 1 ? 's' : ''}` : ''}</div>` : ''}</span>
     <span class="right">${starsHtml(r)}<br>${statusTag(r)}</span></button>`;
 }
 function est(r) {
@@ -568,7 +568,9 @@ function est(r) {
   const o = estimateOvr(k, ovr, r);
   const ovrS = !o ? '?' : o[0] === o[1] ? `${o[0]}` : `${o[0]}-${o[1]}`;
   const potS = !k.pot ? '?' : k.pot[0] === k.pot[1] ? r.grade : potGrade(k.pot[0]) === potGrade(k.pot[1]) ? potGrade(k.pot[0]) : `${potGrade(k.pot[0])}-${potGrade(k.pot[1])}`;
-  return { k, ovr: ovrS, pot: potS };
+  // fully scouted: every skill and his potential known exactly. Only then does his OVR get its tier color.
+  const full = !!o && o[0] === o[1] && !!k.pot && k.pot[0] === k.pot[1];
+  return { k, ovr: ovrS, pot: potS, full };
 }
 function statusTag(r) {
   const c = ctx.state.commits[r.id];
@@ -643,7 +645,7 @@ function sheetRecruit() {
     <div class="note">${esc(ctx.hsTeams[r.hsTeam].name)}, ${esc(stName(r.state))} · ${k.seen ? esc(r.archetype.replace(/_/g, ' ')) : 'style unknown until seen in person'}</div>
     ${burned && !v.committed ? '<div class="note"><span class="tag lost">Burned: you pulled his offer</span></div>' : ''}
     ${v.committed ? `<div class="note"><span class="tag ${v.committedMine ? 'mine' : 'lost'}">${v.committedMine ? 'Signed with you' : 'Committed to ' + esc(v.committed)}</span></div>` : ''}
-    <div class="facts"><div class="fact"><div class="k">OVR</div><div class="v ${oc(e.ovr)}">${e.ovr}</div></div><div class="fact"><div class="k">Potential</div><div class="v">${e.pot}</div></div><div class="fact"><div class="k">Interest</div><div class="v">${v.myInterest}</div></div></div>
+    <div class="facts"><div class="fact"><div class="k">OVR</div><div class="v ${e.full ? oc(e.ovr) : ''}">${e.ovr}</div></div><div class="fact"><div class="k">Potential</div><div class="v">${e.pot}</div></div><div class="fact"><div class="k">Interest</div><div class="v">${v.myInterest}</div></div></div>
     ${hsLine(r)}
     <div class="acts">
       <button class="btn" data-act="film" ${dis || (C.filmDone(ctx, r.id) ? 'disabled' : '')}>${C.filmDone(ctx, r.id) ? 'Film: all seen' : `Game film · ${c.film} AP`}</button>
@@ -1466,10 +1468,10 @@ function sheetPlayer() {
   const jersey = mine ? teamColor() : school.color || '#5b6b7d';
   const full = !mine && C.fullScouted(ctx, p.id);
   const known = mine || full || C.potScouted(ctx, p.id);
-  const head = `<div class="phead ${tierOf(ovr(p))}"><div class="face-box">${faceSvg(p, { jersey })}</div><div><h2>${nmB(p)}</h2>
+  const head = `<div class="phead ${mine || full ? tierOf(ovr(p)) : ''}"><div class="face-box">${faceSvg(p, { jersey })}</div><div><h2>${nmB(p)}</h2>
     <div class="muted">${mine ? '' : `${esc(school.name)} · `}#${p.num ?? ''} · ${p.pos} · ${p.cls}</div></div></div>
     <div class="muted">${fmtHeight(p.ht)} ${p.wt} lbs${mine ? ` · ${esc(p.archetype.replace(/_/g, ' '))}` : ''} · from ${esc(stName(p.home) || p.home)}${p.walkOn ? ' · walk-on' : ''}</div>
-    <div class="facts"><div class="fact"><div class="k">OVR</div><div class="v ${oc(ovr(p))}">${ovr(p)}</div></div><div class="fact"><div class="k">Ceiling</div><div class="v ${known ? oc(ovr(p, 'cap')) : ''}">${known ? ovr(p, 'cap') : '?'}</div></div><div class="fact"><div class="k">Potential</div><div class="v">${known ? p.grade : '?'}</div></div></div>
+    <div class="facts"><div class="fact"><div class="k">OVR</div><div class="v ${mine || full ? oc(ovr(p)) : ''}">${ovr(p)}</div></div><div class="fact"><div class="k">Ceiling</div><div class="v ${known ? oc(ovr(p, 'cap')) : ''}">${known ? ovr(p, 'cap') : '?'}</div></div><div class="fact"><div class="k">Potential</div><div class="v">${known ? p.grade : '?'}</div></div></div>
     <div class="sec">Season averages</div>
     <div class="facts"><div class="fact"><div class="k">PPG</div><div class="v">${per(s?.PTS || 0)}</div></div><div class="fact"><div class="k">RPG</div><div class="v">${per((s?.ORB || 0) + (s?.DRB || 0))}</div></div><div class="fact"><div class="k">APG</div><div class="v">${per(s?.AST || 0)}</div></div></div>
     <div class="facts"><div class="fact"><div class="k">SPG</div><div class="v">${per(s?.STL || 0)}</div></div><div class="fact"><div class="k">BPG</div><div class="v">${per(s?.BLK || 0)}</div></div><div class="fact"><div class="k">MPG</div><div class="v">${per(s?.MIN || 0)}</div></div></div>
