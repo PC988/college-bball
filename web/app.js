@@ -549,8 +549,10 @@ function byTeam(list) {
   return Object.entries(groups).map(([tid, rs]) => `<div class="hshead" style="--hs:${hsColor(tid)}"><span>${esc(ctx.hsTeams[tid].name)}</span><small>${rs.length} recruit${rs.length > 1 ? 's' : ''}</small></div>
     <div class="list">${rs.map((r) => cardFor(r, { school: true })).join('')}</div>`).join('');
 }
-// OVR color bands on the 1-100 scale (90+ elite, 80s good, 70s solid, 60s role, below that raw).
-const oc = (v) => (typeof v !== 'number' ? '' : v >= 90 ? 'o9' : v >= 80 ? 'o8' : v >= 70 ? 'o7' : v >= 60 ? 'o6' : 'o5');
+// OVR color bands (Preston, v1.16): grey <70, blue 70-79, green 80-85, purple 86-89, gold 90-94, red 95+.
+const oc = (v) => { v = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v; return typeof v !== 'number' ? '' : v >= 95 ? 'o-r' : v >= 90 ? 'o-y' : v >= 86 ? 'o-p' : v >= 80 ? 'o-n' : v >= 70 ? 'o-b' : 'o-g'; };
+const ovc = (v) => `<b class="ovn ${oc(v)}">${v}</b>`; // a colored OVR number, anywhere
+const tierOf = (v) => oc(v).replace('o-', 'tier-');
 function cardFor(r, o) {
   const opt = o && typeof o === 'object' ? o : {};
   const school = !!opt.school;
@@ -558,7 +560,7 @@ function cardFor(r, o) {
   const sd = opt.scout ? C.scoutDepth(ctx, r.id) : null;
   const col = school ? hsColor(r.hsTeam) : null;
   return `<button class="card${school ? ' hs' : ''}" data-open="${r.id}" ${col ? `style="--hs:${col}"` : ''}><span class="pos s${shownStars(r)}">${r.pos}</span>
-    <span><div class="nm">${nmB(r)}</div><div class="meta">${school ? `<b class="hsn">${esc(ctx.hsTeams[r.hsTeam].name)}</b> · ` : ''}${rankTxt(r)} · ${fmtHeight(r.ht)} · ${r.state} · OVR ${e.ovr}</div>${sd ? `<div class="meta scouted">${sd.at ? `<b>Seen live:</b> ${esc(sd.at)} · ` : ''}${sd.seen}/12 skills${sd.exact ? ` (${sd.exact} exact)` : ''}${sd.traits ? ` · ${sd.traits} traits` : ''}${sd.visits ? ` · ${sd.visits} visit${sd.visits > 1 ? 's' : ''}` : ''}</div>` : ''}</span>
+    <span><div class="nm">${nmB(r)}</div><div class="meta">${school ? `<b class="hsn">${esc(ctx.hsTeams[r.hsTeam].name)}</b> · ` : ''}${rankTxt(r)} · ${fmtHeight(r.ht)} · ${r.state} · OVR ${ovc(e.ovr)}</div>${sd ? `<div class="meta scouted">${sd.at ? `<b>Seen live:</b> ${esc(sd.at)} · ` : ''}${sd.seen}/12 skills${sd.exact ? ` (${sd.exact} exact)` : ''}${sd.traits ? ` · ${sd.traits} traits` : ''}${sd.visits ? ` · ${sd.visits} visit${sd.visits > 1 ? 's' : ''}` : ''}</div>` : ''}</span>
     <span class="right">${starsHtml(r)}<br>${statusTag(r)}</span></button>`;
 }
 function est(r) {
@@ -641,7 +643,7 @@ function sheetRecruit() {
     <div class="note">${esc(ctx.hsTeams[r.hsTeam].name)}, ${esc(stName(r.state))} · ${k.seen ? esc(r.archetype.replace(/_/g, ' ')) : 'style unknown until seen in person'}</div>
     ${burned && !v.committed ? '<div class="note"><span class="tag lost">Burned: you pulled his offer</span></div>' : ''}
     ${v.committed ? `<div class="note"><span class="tag ${v.committedMine ? 'mine' : 'lost'}">${v.committedMine ? 'Signed with you' : 'Committed to ' + esc(v.committed)}</span></div>` : ''}
-    <div class="facts"><div class="fact"><div class="k">OVR</div><div class="v">${e.ovr}</div></div><div class="fact"><div class="k">Potential</div><div class="v">${e.pot}</div></div><div class="fact"><div class="k">Interest</div><div class="v">${v.myInterest}</div></div></div>
+    <div class="facts"><div class="fact"><div class="k">OVR</div><div class="v ${oc(e.ovr)}">${e.ovr}</div></div><div class="fact"><div class="k">Potential</div><div class="v">${e.pot}</div></div><div class="fact"><div class="k">Interest</div><div class="v">${v.myInterest}</div></div></div>
     ${hsLine(r)}
     <div class="acts">
       <button class="btn" data-act="film" ${dis || (C.filmDone(ctx, r.id) ? 'disabled' : '')}>${C.filmDone(ctx, r.id) ? 'Film: all seen' : `Game film · ${c.film} AP`}</button>
@@ -700,7 +702,7 @@ function sheetNeeds() {
     <div class="note">${ctx.slots} scholarships open (max 5 per class). Up to ${C.MAX_OFFERS} offers out at once. Walk-ons don't hold a scholarship and can be cut in the offseason.</div>
     <div class="facts"><div class="fact"><div class="k">Open</div><div class="v">${ctx.slots}</div></div><div class="fact"><div class="k">Signed</div><div class="v">${signed.length}</div></div><div class="fact"><div class="k">Offers out</div><div class="v">${offered.length}/${C.MAX_OFFERS}</div></div></div>
     <div class="sec">Leaving: graduating seniors</div>
-    ${seniors.map((p) => `<div class="needs-row"><span>${nmB(p)}</span><b>${p.pos} · ${ovr(p)} OVR</b></div>`).join('') || '<div class="note">None</div>'}
+    ${seniors.map((p) => `<div class="needs-row"><span>${nmB(p)}</span><b>${p.pos} · ${ovc(ovr(p))} OVR</b></div>`).join('') || '<div class="note">None</div>'}
     <div class="sec">Next year's depth by position (returning + signed)</div>
     ${['PG', 'SG', 'SF', 'PF', 'C'].map((p) => `<div class="needs-row"><span>${p}</span><b style="color:${stay[p] + inc[p] < 2 ? 'var(--red)' : 'inherit'}">${stay[p]} returning${inc[p] ? ` + ${inc[p]} signed` : ''}${stay[p] + inc[p] < 2 ? ' · need' : ''}</b></div>`).join('')}
     <div class="sec">Signed</div><div class="list">${signed.map((r) => cardFor(r)).join('') || '<div class="note">Nobody yet.</div>'}</div>
@@ -896,8 +898,8 @@ function renderToday() {
   const tac = st.tactics;
   const played = st.gamePlayed;
   const res = played ? ctx.schedule[st.day - 1].result : null;
-  const meCol = `<div class="me">${teamDot(ctx.school)}<div class="nm">${me.W}-${me.L}</div><div class="ovr">OVR <b>${teamOvr(myTeam().roster)}</b></div></div>`;
-  const oppCol = `<div>${teamDot(opp.school)}<div class="nm">${orec ? `${orec.W}-${orec.L}` : 'Non-D1'}</div><div class="ovr">OVR <b>${teamOvr(opp.roster)}</b></div></div>`;
+  const meCol = `<div class="me">${teamDot(ctx.school)}<div class="nm">${me.W}-${me.L}</div><div class="ovr">OVR ${ovc(teamOvr(myTeam().roster))}</div></div>`;
+  const oppCol = `<div>${teamDot(opp.school)}<div class="nm">${orec ? `${orec.W}-${orec.L}` : 'Non-D1'}</div><div class="ovr">OVR ${ovc(teamOvr(opp.roster))}</div></div>`;
   const recent = ctx.schedule.slice(Math.max(0, st.day - 4), st.day - 1).reverse();
   root.innerHTML = `
     <div class="panel"><div class="kick">Day ${st.day} of ${C.DAYS} · Game ${st.day}${g.conf ? ' · Conference' : ''} · ${g.home ? 'Home' : 'Away'}</div>
@@ -938,7 +940,7 @@ function renderPost(root) {
     const rname = ROUND_NAMES[mm.round];
     if (g && !g.s) {
       const opp = ctx.world.teams[g.a === st.schoolId ? g.b : g.a];
-      const col = (t, cls) => `<div class="${cls}">${teamDot(t.school)}<div class="nm">${tourneySeed(mm, t.school.id)} seed</div><div class="ovr">OVR <b>${teamOvr(t.roster)}</b></div></div>`;
+      const col = (t, cls) => `<div class="${cls}">${teamDot(t.school)}<div class="nm">${tourneySeed(mm, t.school.id)} seed</div><div class="ovr">OVR ${ovc(teamOvr(t.roster))}</div></div>`;
       html += `<div class="panel mmpanel"><div class="kick">March Madness · ${rname}${g.reg >= 0 ? ` · ${MM_REGIONS[g.reg]}` : ''}</div>
         <div class="matchup">${col(myTeam(), 'me')}<div class="vs">vs</div>${col(opp, '')}</div>
         <div class="note" style="text-align:center">${esc(opp.school.name)} · neutral court · lose and you go home</div>
@@ -966,7 +968,7 @@ function renderPost(root) {
       const mini = (p) => `<span class="mface">${faceSvg(p, { size: 34, jersey: teamColor() })}</span>`;
       html += `<div class="panel"><div class="kick">Decision day</div>
         <div class="note">${draft.length ? 'These players declared for the NBA draft. You get one shot to talk each one into coming back.' : 'Nobody on your roster declared early. Your seniors are in the draft pool.'}</div>
-        ${draft.map((d) => { const { p, status } = d; return `<div class="drow">${mini(p)}<div class="dn">${pname(p.id, `<b>${nmB(p)}</b>`)}<div class="muted">${p.pos} · ${p.cls} · ${ovr(p)} OVR</div></div>
+        ${draft.map((d) => { const { p, status } = d; return `<div class="drow">${mini(p)}<div class="dn">${pname(p.id, `<b>${nmB(p)}</b>`)}<div class="muted">${p.pos} · ${p.cls} · ${ovc(ovr(p))} OVR</div></div>
           ${status === 'declared' ? `<div class="dbtn"><button class="btn primary" data-stay="${p.id}">Talk him out of it · ${Math.round(C.stayChance(ctx, p.id) * 100)}%</button><button class="btn" data-letgo="${p.id}">Let him go</button></div>`
           : dtag(d)}</div>`; }).join('')}
         ${pending ? '<div class="note" style="color:var(--red)">Decide on every declared player first.</div>' : ''}
@@ -1071,7 +1073,7 @@ function renderRoster() {
         <span class="mins"><button data-min="-1" data-id="${p.id}" aria-label="Fewer minutes" ${plan[p.id] <= 0 ? 'disabled' : ''}>−</button><b>${plan[p.id]}</b><button data-min="1" data-id="${p.id}" aria-label="More minutes" ${plan[p.id] >= 40 ? 'disabled' : ''}>+</button></span>
         <span class="mv"><button data-mv="-1" data-id="${p.id}" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>▲</button><button data-mv="1" data-id="${p.id}" aria-label="Move down" ${i === order.length - 1 ? 'disabled' : ''}>▼</button></span></div>`;
   root.innerHTML = `<h2>${esc(ctx.school.name)} roster</h2>
-    <div class="note" style="margin-bottom:8px">Team OVR ${teamOvr(myTeam().roster)} · ${myTeam().roster.length}/12 players. Arrows move a player into any slot, any position. Any player can get minutes, bench included: tap + on him. Minutes are targets: fatigue, fouls and close games still shift them.</div>
+    <div class="note" style="margin-bottom:8px">Team OVR ${ovc(teamOvr(myTeam().roster))} · ${myTeam().roster.length}/12 players. Arrows move a player into any slot, any position. Any player can get minutes, bench included: tap + on him. Minutes are targets: fatigue, fouls and close games still shift them.</div>
     <div class="mintotal ${total === 200 ? '' : 'off'}">Planned minutes <b>${total}</b> / 200${total === 200 ? '' : ` · ${total > 200 ? 'over' : 'under'}: the game scales everyone to fit`}</div>
     <div class="panel" style="padding:4px 12px">${order.map(row).join('')}</div>
     ${ctx.state.tactics.rotation || ctx.state.tactics.minutes ? '<button class="btn wide" data-autorot>Reset to automatic lineup and minutes</button>' : ''}`;
@@ -1105,7 +1107,7 @@ function renderTrain() {
       <button class="btn primary wide" data-teamtrain ${st.teamTrainedToday ? 'disabled' : ''}>${st.teamTrainedToday ? 'Team already practiced today' : `Run team practice · ${TRAIN_COST.team} AP`}</button></div>
     <div class="sec">Individual sessions · ${TRAIN_COST.solo} AP · one per player per day</div>
     <div class="panel" style="padding:4px 12px">${roster.map((p) => { const done = st.trainedToday.includes(p.id); return `<div class="drow"><span class="mface">${faceSvg(p, { size: 34, jersey: teamColor() })}</span>
-      <div class="dn"><b>${nmB(p)}</b><div class="muted">${p.pos} · ${p.cls} · ${ovr(p)} OVR · ${xpMult(p).toFixed(2)}x XP</div></div>
+      <div class="dn"><b>${nmB(p)}</b><div class="muted">${p.pos} · ${p.cls} · ${ovc(ovr(p))} OVR · ${xpMult(p).toFixed(2)}x XP</div></div>
       <button class="btn ${done ? '' : 'primary'}" data-tplayer="${p.id}">${done ? 'Done ✓' : 'Train'}</button></div>`; }).join('')}</div>`}`;
   bindPage(root);
 }
@@ -1116,7 +1118,7 @@ function sheetTrain() {
   const keys = Object.values(DRILLS).flatMap((d) => d.keys);
   const val = (k) => (PHYS.includes(k) ? p.phys[k] : p.skills[k]);
   return `<div class="phead"><div class="face-box">${faceSvg(p, { jersey: teamColor() })}</div><div><h2>${nmB(p)}</h2>
-    <div class="muted">${p.pos} · ${p.cls} · ${ovr(p)} OVR</div><div style="margin-top:6px">${ethicTag(p)} <span class="muted">${xpMult(p).toFixed(2)}x XP</span></div></div></div>
+    <div class="muted">${p.pos} · ${p.cls} · ${ovc(ovr(p))} OVR</div><div style="margin-top:6px">${ethicTag(p)} <span class="muted">${xpMult(p).toFixed(2)}x XP</span></div></div></div>
     <div class="sec">${done ? 'Already trained today. Come back tomorrow.' : `Pick a drill · ${TRAIN_COST.solo} AP`}</div>
     <div class="drills">${Object.entries(DRILLS).map(([id, d]) => `<button data-solo="${id}" ${done || ctx.state.over ? 'disabled' : ''}>${d.label}</button>`).join('')}</div>
     <div class="sec">Ratings · purple bar is XP toward the next point</div>
@@ -1359,14 +1361,14 @@ function sheetDraft() {
   const me = ctx.state.schoolId;
   const latest = shown[0];
   const done = n >= picks.length;
-  const card = (x) => `<div class="pick ${x.sid === me ? 'mine' : ''}"><span class="pno">${x.pick}</span><div class="dn"><b>${pname(x.pid, esc(x.name))}</b><div class="muted">${x.pos} · ${x.cls} · ${esc(x.school)} · ${x.ovr} OVR</div></div><span class="nba">${esc(x.team)}</span></div>`;
+  const card = (x) => `<div class="pick ${x.sid === me ? 'mine' : ''}"><span class="pno">${x.pick}</span><div class="dn"><b>${pname(x.pid, esc(x.name))}</b><div class="muted">${x.pos} · ${x.cls} · ${esc(x.school)} · ${ovc(x.ovr)} OVR</div></div><span class="nba">${esc(x.team)}</span></div>`;
   let top = '';
   if (latest) {
     const hit = findPlayer(latest.pid);
     const face = hit ? faceSvg(hit.p, { jersey: hit.school.color || '#5b6b7d' }) : '';
     top = `<div class="onclock ${latest.sid === me ? 'mine' : ''}"><div class="kick">With the ${ordinal(latest.pick)} pick, the ${esc(latest.team)} select</div>
       <div class="dface">${face}</div><div class="big">${esc(latest.name)}</div>
-      <div class="muted">${latest.pos} · ${latest.cls} · ${esc(latest.school)} · ${latest.ovr} OVR</div>
+      <div class="muted">${latest.pos} · ${latest.cls} · ${esc(latest.school)} · ${ovc(latest.ovr)} OVR</div>
       <div class="dline">${seasonLine(latest.pid)}</div></div>`;
   } else top = `<div class="onclock"><div class="kick">${ctx.state.year + 1} NBA Draft</div><div class="big">The ${esc(picks[0]?.team || '')} are on the clock</div><div class="muted">Press Play to start, or reveal one pick at a time.</div></div>`;
   return `<h2>${ctx.state.year + 1} NBA Draft</h2>
@@ -1464,7 +1466,7 @@ function sheetPlayer() {
   const jersey = mine ? teamColor() : school.color || '#5b6b7d';
   const full = !mine && C.fullScouted(ctx, p.id);
   const known = mine || full || C.potScouted(ctx, p.id);
-  const head = `<div class="phead"><div class="face-box">${faceSvg(p, { jersey })}</div><div><h2>${nmB(p)}</h2>
+  const head = `<div class="phead ${tierOf(ovr(p))}"><div class="face-box">${faceSvg(p, { jersey })}</div><div><h2>${nmB(p)}</h2>
     <div class="muted">${mine ? '' : `${esc(school.name)} · `}#${p.num ?? ''} · ${p.pos} · ${p.cls}</div></div></div>
     <div class="muted">${fmtHeight(p.ht)} ${p.wt} lbs${mine ? ` · ${esc(p.archetype.replace(/_/g, ' '))}` : ''} · from ${esc(stName(p.home) || p.home)}${p.walkOn ? ' · walk-on' : ''}</div>
     <div class="facts"><div class="fact"><div class="k">OVR</div><div class="v ${oc(ovr(p))}">${ovr(p)}</div></div><div class="fact"><div class="k">Ceiling</div><div class="v ${known ? oc(ovr(p, 'cap')) : ''}">${known ? ovr(p, 'cap') : '?'}</div></div><div class="fact"><div class="k">Potential</div><div class="v">${known ? p.grade : '?'}</div></div></div>
@@ -1782,10 +1784,10 @@ function sheetPreOff() {
   }
   const pv = C.offseasonPreview(ctx, ui.cuts);
   const mini = (p) => `<span class="mface">${faceSvg(p, { size: 34, jersey: teamColor() })}</span>`;
-  const draftRows = draft.map((d) => { const { p, status } = d; return `<div class="drow">${mini(p)}<div class="dn"><b>${nmB(p)}</b><div class="muted">${p.pos} · ${p.cls} · ${ovr(p)} OVR</div></div>
+  const draftRows = draft.map((d) => { const { p, status } = d; return `<div class="drow">${mini(p)}<div class="dn"><b>${nmB(p)}</b><div class="muted">${p.pos} · ${p.cls} · ${ovc(ovr(p))} OVR</div></div>
     ${status === 'declared' ? `<div class="dbtn"><button class="btn primary" data-stay="${p.id}">Talk him out of it · ${Math.round(C.stayChance(ctx, p.id) * 100)}%</button><button class="btn" data-letgo="${p.id}">Let go</button></div>`
       : dtag(d)}</div>`; }).join('');
-  const walkRows = pv.walkOns.map((p) => { const cut = ui.cuts.includes(p.id); return `<div class="drow">${mini(p)}<div class="dn"><b>${nmB(p)}</b><div class="muted">${p.pos} · ${p.cls} · ${ovr(p)} OVR · walk-on</div></div>
+  const walkRows = pv.walkOns.map((p) => { const cut = ui.cuts.includes(p.id); return `<div class="drow">${mini(p)}<div class="dn"><b>${nmB(p)}</b><div class="muted">${p.pos} · ${p.cls} · ${ovc(ovr(p))} OVR · walk-on</div></div>
     <button class="btn ${cut ? 'bad' : ''}" data-cut="${p.id}">${cut ? 'Cut ✓' : 'Keep'}</button></div>`; }).join('');
   const canCut = pv.walkOns.filter((p) => !ui.cuts.includes(p.id)).length;
   const blocked = pv.pending.length ? 'Decide on every draft declaration first.'
@@ -1819,18 +1821,18 @@ function pinsReset() { for (const k of Object.keys(pins)) delete pins[k]; buildM
 function sheetOffseason() {
   const o = ui.offseason;
   const row = (p, extra = '') => `<div class="needs-row"><span>${nmB(p)} <span class="muted">${p.pos}</span></span><b>${extra}</b></div>`;
-  return `<h2>Offseason</h2><div class="note">Welcome to ${ctx.state.year}-${String(ctx.state.year + 1).slice(2)}. Team OVR is now ${teamOvr(myTeam().roster)}.</div>
-    <div class="sec">Graduated</div>${o.graduated.map((p) => row(p, `${ovr(p)} OVR`)).join('') || '<div class="note">None</div>'}
-    <div class="sec">Left for the draft</div>${(o.drafted || []).map((p) => row(p, `${ovr(p)} OVR`)).join('') || '<div class="note">Nobody. Everyone came back.</div>'}
-    ${(o.cutByYou || []).length ? `<div class="sec">Cut</div>${o.cutByYou.map((p) => row(p, `${ovr(p)} OVR`)).join('')}` : ''}
-    <div class="sec">Your signees join</div>${o.signed.map((p) => row(p, `${ovr(p)} OVR · ${p.grade}`)).join('') || '<div class="note">Nobody. That hurts.</div>'}
-    <div class="sec">Walk-ons added</div>${o.walkOns.map((p) => row(p, `${ovr(p)} OVR`)).join('') || '<div class="note">None needed.</div>'}
+  return `<h2>Offseason</h2><div class="note">Welcome to ${ctx.state.year}-${String(ctx.state.year + 1).slice(2)}. Team OVR is now ${ovc(teamOvr(myTeam().roster))}.</div>
+    <div class="sec">Graduated</div>${o.graduated.map((p) => row(p, `${ovc(ovr(p))} OVR`)).join('') || '<div class="note">None</div>'}
+    <div class="sec">Left for the draft</div>${(o.drafted || []).map((p) => row(p, `${ovc(ovr(p))} OVR`)).join('') || '<div class="note">Nobody. Everyone came back.</div>'}
+    ${(o.cutByYou || []).length ? `<div class="sec">Cut</div>${o.cutByYou.map((p) => row(p, `${ovc(ovr(p))} OVR`)).join('')}` : ''}
+    <div class="sec">Your signees join</div>${o.signed.map((p) => row(p, `${ovc(ovr(p))} OVR · ${p.grade}`)).join('') || '<div class="note">Nobody. That hurts.</div>'}
+    <div class="sec">Walk-ons added</div>${o.walkOns.map((p) => row(p, `${ovc(ovr(p))} OVR`)).join('') || '<div class="note">None needed.</div>'}
     <div class="sec">Player development</div>${o.progressed.map(({ p, before, after }) => row(p, `${before} → ${after} <span style="color:var(--green)">+${after - before}</span>`)).join('')}
     <button class="btn primary wide" data-close>Start the new season</button>`;
 }
 
 // test hook: lets automated playtests drive long seasons quickly
-window.cbbmDebug = { get ctx() { return ctx; }, get live() { return live; }, openRecruit: (id) => selectRecruit(id), openState: (c) => { ui.sel = c; ui.selRecruit = null; openSheet('state', 'half'); render(); }, endDay: (c) => { C.endDay(ctx, c); save(); render(); } };
+window.cbbmDebug = { get ctx() { return ctx; }, get live() { return live; }, openRecruit: (id) => selectRecruit(id), openPlayer: (id) => openPlayerCard(id), ovr, openState: (c) => { ui.sel = c; ui.selRecruit = null; openSheet('state', 'half'); render(); }, endDay: (c) => { C.endDay(ctx, c); save(); render(); } };
 startScreen();
 
 { const v = document.getElementById('verTag'); if (v) v.textContent = VERSION; }
