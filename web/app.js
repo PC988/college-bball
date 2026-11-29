@@ -197,6 +197,11 @@ function enterGame() {
   document.addEventListener('focusout', (e) => { if (e.target.matches('input, textarea, select')) setTimeout(unshift, 60); });
   window.visualViewport?.addEventListener('resize', () => setTimeout(unshift, 60));
   window.addEventListener('pageshow', unshift);
+  // rotating can leave iOS scrolled or mid-resize: reset a few times as the layout settles, then redraw the map
+  const settle = () => { for (const t of [60, 250, 600]) setTimeout(() => { unshift(); if (ui.tab === 'recruit') applyView(); }, t); };
+  window.addEventListener('orientationchange', settle);
+  window.addEventListener('resize', settle);
+  screen.orientation?.lock?.('portrait').catch(() => {});
   // tap feedback that survives re-renders long enough to see
   document.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('button');

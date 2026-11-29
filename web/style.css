@@ -535,3 +535,12 @@ body.sheet-over-live .scrim { z-index: 31; }
 .court .ms { stroke: #d6453c; stroke-width: 4; stroke-linecap: round; }
 .zones { width: 100%; border-collapse: collapse; text-align: center; font-size: 13px; margin-top: 4px; }
 .zones td { padding: 6px 2px; } .zones b { font-size: 16px; }
+
+/* v1.20: iPhone rotate bug. The page itself never scrolls (body pinned), so rotating can't leave it shifted. */
+html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; }
+/* Portrait only: Safari ignores orientation locks, so landscape phones get a "turn it back" screen. */
+#rotateMsg { display: none; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #rotateMsg { display: flex; position: fixed; inset: 0; z-index: 9999; background: var(--navy, #0b1626); color: #fff; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 18px; font-weight: 700; text-align: center; padding: 20px; }
+  #rotateMsg .ic { font-size: 44px; }
+}
