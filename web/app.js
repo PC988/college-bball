@@ -648,7 +648,7 @@ function renderSheet() {
   const html = {
     state: sheetState, recruit: sheetRecruit, board: sheetBoard, needs: sheetNeeds, news: sheetNews,
     endday: sheetEndDay, daysum: sheetDaySummary, summary: sheetSummary, menu: sheetMenu,
-    unplayed: sheetUnplayed, box: sheetBox, player: sheetPlayer, legend: sheetLegend, online: sheetOnline, offseason: sheetOffseason, preoff: sheetPreOff, train: sheetTrain, draft: sheetDraft, ceremony: sheetCeremony, signings: sheetSignings, prestige: sheetPrestige, combine: sheetCombine,
+    unplayed: sheetUnplayed, box: sheetBox, player: sheetPlayer, legend: sheetLegend, gplayer: sheetGamePlayer, online: sheetOnline, offseason: sheetOffseason, preoff: sheetPreOff, train: sheetTrain, draft: sheetDraft, ceremony: sheetCeremony, signings: sheetSignings, prestige: sheetPrestige, combine: sheetCombine,
   }[v]();
   body.innerHTML = html;
   $('sheetBack').classList.toggle('hidden', !sheetStack.length);
@@ -1751,8 +1751,24 @@ function openPlayerCard(pid) {
     const id = pid.slice(4), sid = Object.keys(ctx.state.hof || {}).find((k) => ctx.state.hof[k].some((e) => e[0] === id));
     if (sid) { ui.legend = { sid, pid: id }; openSheet('legend', 'full'); return; }
   }
+  // players who only exist in this game (a friend's posted team, legends): card from the game itself
+  if (!findPlayer(pid) && live.gm) {
+    for (const k of ['home', 'away']) { const ps = live.gm.sides[k].players.find((x) => x.p.id === pid); if (ps) { ui.gamePlayer = { pid, side: k }; openSheet('gplayer', 'full'); return; } }
+  }
   ui.player = pid;
   openSheet('player', 'full');
+}
+function sheetGamePlayer() {
+  const { pid, side } = ui.gamePlayer || {}, gm = live.gm;
+  const ps = gm?.sides[side]?.players.find((x) => x.p.id === pid);
+  if (!ps) return '<div class="note">Player not found.</div>';
+  const p = ps.p, t = gm.sides[side].team.school, l = ps.line, o = ovr(p);
+  const pct = (m, a) => (a ? `${m}-${a}` : '0-0');
+  return `<div class="phead ${tierOf(o)}"><div class="face-box">${faceSvg(p, { jersey: t.color || '#5b6b7d' })}</div><div><h2>${esc(fullName(p))}</h2>
+    <div class="muted">${p.pos} · ${fmtHeight(p.ht)} · ${esc(t.name)}</div><div style="margin-top:6px">OVR ${ovc(o)}</div></div></div>
+    <div class="sec">This game</div>
+    <table class="stand"><tr><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>FG</th><th>3P</th><th>FT</th></tr><tr><td>${Math.round((l.SEC || 0) / 60)}</td><td><b>${l.PTS || 0}</b></td><td>${(l.ORB || 0) + (l.DRB || 0)}</td><td>${l.AST || 0}</td><td>${pct(l.FGM, l.FGA)}</td><td>${pct(l.TPM, l.TPA)}</td><td>${pct(l.FTM, l.FTA)}</td></tr></table>
+    <div class="sec">Ratings</div>${SKILLS.map((k) => rateRow(k, [p.skills[k].cur, p.skills[k].cur])).join('')}${PHYS.map((k) => rateRow(k, [p.phys[k].cur, p.phys[k].cur], 'phys')).join('')}`;
 }
 
 // ---------- live game ----------

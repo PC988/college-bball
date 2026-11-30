@@ -1414,7 +1414,7 @@ function legendsSide(ctx, sid, pids) {
   const roster = pids.filter((id) => hof.some((x) => x.pid === id && x.playable)).map((id) => hofPlayer(ctx, sid, id));
   if (roster.length < 5) return null;
   const s = ctx.world.teams[sid]?.school || ctx.schools[sid];
-  return { school: { id: `hof-${sid}`, name: `${s.name} Legends`, abbr: `${s.abbr}*`, color: s.color || '#7a5c00' }, roster, tactics: { depth: Math.min(10, Math.max(7, roster.length)) } };
+  return { school: { id: `hof-${sid}`, name: `${s.name} Legends`, abbr: `${s.abbr}*`, color: s.color || '#7a5c00' }, roster, tactics: { depth: Math.min(8, Math.max(7, roster.length)) } };
 }
 export function legendsGame(ctx, sid, pids, opp = null) {
   // legends vs legends: you coach the program you're browsing (home); otherwise you coach your current team
@@ -1471,7 +1471,7 @@ export function myLegendsTeam(ctx) {
   const s = ctx.school;
   const tac = { tempo: 'normal', defense: 'man', focus: 'balanced', ...(lt.tactics || {}) };
   tac.rotation = roster.map((p) => p.id);
-  tac.depth = Math.min(12, Math.max(7, roster.length));
+  tac.depth = tac.depth || Math.min(8, Math.max(7, roster.length)); // an 8-man rotation like a real team (v1.31: the whole roster used to split minutes)
   return { school: { id: `hofteam-${me}`, name: `${s.name} All-Time`, abbr: `${s.abbr}★`, color: s.color || '#7a5c00' }, roster, tactics: tac };
 }
 // Your Legends Team (you coach it) vs your current team or vs another program's legends.
