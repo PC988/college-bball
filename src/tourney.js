@@ -1,6 +1,6 @@
 // March Madness (68-team field) and the NBA draft (60 picks).
 // Everything is deterministic from the seed + the regular season; the save keeps only scores.
-import { makeRng } from './rng.js';
+import { makeRng, jscSort } from './rng.js';
 import { Game } from './engine/game.js';
 import { standings, powerRatings, teamOf, compactResult, expandCompact } from './season.js';
 import { ovr } from './player.js';
@@ -241,7 +241,7 @@ export function runDraft(ctx) {
     pool.push({ p, sid, v: draftValue(p, draftPerf(ctx)) + boost + (rng.next() - 0.5) * 3 });
   }
   pool.sort((a, b) => b.v - a.v);
-  const order = NBA_TEAMS.slice().sort(() => rng.next() - 0.5);
+  const order = jscSort(NBA_TEAMS.slice(), () => rng.next() - 0.5);
   st.nba = pool.slice(0, 60).map((x, i) => ({
     pick: i + 1, team: order[i % 30], pid: x.p.id, sid: x.sid,
     name: `${x.p.fn} ${x.p.ln}`, pos: x.p.pos, cls: x.p.cls, ovr: ovr(x.p), pot: x.p.grade, school: ctx.world.teams[x.sid].school.name,

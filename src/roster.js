@@ -1,3 +1,4 @@
+import { jscSort } from './rng.js';
 // Rosters: max 12. Graduation, yearly progression, walk-on fill.
 import { generatePlayer, walkOn, ovr, SKILLS, PHYS, CLASSES, POSITIONS } from './player.js';
 
@@ -31,7 +32,7 @@ export function rosterCeilings(school, rng) {
   // stronger programs in a tier get an extra A
   if (school.tier === 'HM' && rng.chance(Math.max(0, (school.prestige - 70) / 25))) starters[1] = 'A';
   if (school.tier === 'BB' && rng.chance(Math.max(0, (school.prestige - 90) / 10))) starters[2] = 'A';
-  const shuffled = starters.sort(() => rng.next() - 0.5);
+  const shuffled = jscSort(starters, () => rng.next() - 0.5);
   const val = (letter) => Math.min(99, BAND[letter] + Math.floor((rng.next() * 0.7 + (school.prestige / 100) * 0.3) * 10));
   const out = {};
   STARTER_IDX.forEach((idx, i) => (out[idx] = val(shuffled[i])));

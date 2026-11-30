@@ -2,7 +2,7 @@
 // training (training not built yet). Scout travels the map; rivals recruit in parallel.
 // Pure logic, no DOM: the browser UI and Node tests both drive it.
 import US from '../../data/us-states.json' with { type: 'json' };
-import { makeRng } from '../rng.js';
+import { makeRng, jscSort } from '../rng.js';
 import { createWorld, SCHOOL_DATA } from '../world.js';
 import { newSeasonState, simRounds, teamSchedule, standings, compactResult, recordGame, teamOf } from '../season.js';
 import { Game } from '../engine/game.js';
@@ -298,7 +298,7 @@ export function gamesToday(ctx, st) {
   const teams = Object.values(ctx.hsTeams).filter((t) => t.state === st);
   if (!teams.length) return [];
   const rng = makeRng(`${ctx.state.seed}:hsgames:${st}:${ctx.state.day}`);
-  const shuffled = teams.slice().sort(() => rng.next() - 0.5);
+  const shuffled = jscSort(teams.slice(), () => rng.next() - 0.5);
   const games = [];
   for (let i = 0; i < shuffled.length; i += 2) {
     const a = shuffled[i], b = shuffled[i + 1];

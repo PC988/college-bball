@@ -1,6 +1,6 @@
 // High school recruit class. True ratings are generated from the seed and stay hidden;
 // the user only ever sees ranges from src/recruiting/scouting.js.
-import { makeRng } from '../rng.js';
+import { makeRng, jscSort } from '../rng.js';
 import { generatePlayer, ovr } from '../player.js';
 import NAMES from '../../data/names.json' with { type: 'json' };
 
@@ -52,7 +52,7 @@ export function generateRecruitClass(seed, year) {
   for (const r of recruits) (byState[r.state] ||= []).push(r);
   const teams = {};
   for (const [state, list] of Object.entries(byState)) {
-    const shuffled = list.slice().sort(() => rng.next() - 0.5);
+    const shuffled = jscSort(list.slice(), () => rng.next() - 0.5);
     let i = 0, n = 0;
     while (i < shuffled.length) {
       const size = rng.int(1, 3);

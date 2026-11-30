@@ -1,5 +1,5 @@
 // 32-game regular season: schedule, sim, standings, stats, rankings.
-import { makeRng } from './rng.js';
+import { makeRng, jscSort } from './rng.js';
 import { simGame } from './engine/game.js';
 import { generatePlayer } from './player.js';
 
@@ -47,7 +47,7 @@ export function buildSchedule(world, rng) {
   const confRounds = [];
   for (const conf of world.conferences) {
     const ids = byConf[conf.id] || [];
-    const shuffled = ids.slice().sort(() => rng.next() - 0.5);
+    const shuffled = jscSort(ids.slice(), () => rng.next() - 0.5);
     const first = roundRobin(shuffled);
     const second = first.map((r) => r.map(([a, b]) => [b, a]));
     const target = confGameTarget(ids.length, conf.level);
@@ -67,7 +67,7 @@ export function buildSchedule(world, rng) {
   let fillers = 0;
   world.fillers = world.fillers || {};
   for (let r = 0; r < 40; r++) {
-    const need = teams.filter((t) => count[t.school.id] < SEASON_GAMES).map((t) => t.school.id).sort(() => rng.next() - 0.5);
+    const need = jscSort(teams.filter((t) => count[t.school.id] < SEASON_GAMES).map((t) => t.school.id), () => rng.next() - 0.5);
     if (!need.length) break;
     const used = new Set(), round = [];
     for (const id of need) {
