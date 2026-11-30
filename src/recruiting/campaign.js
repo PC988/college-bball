@@ -1459,6 +1459,35 @@ export function mockDraft(ctx, n = 60) {
   return out.slice(0, n).map((x, i) => ({ ...x, pick: i + 1 }));
 }
 
+// ---------- online friend games (v1.28) ----------
+// Snapshot of your team for posting: school, packed roster (ratings + faces) and your exact coaching settings.
+export function onlineSnapshot(ctx) {
+  const st = ctx.state, t = ctx.world.teams[st.schoolId], s = t.school;
+  const rec = standings(ctx.world, ctx.season)[st.schoolId] || { W: 0, L: 0 };
+  const roster = t.roster.filter((p) => !p.walkOn || t.roster.length <= 12).slice(0, 15);
+  const top = roster.map((p) => ovr(p)).sort((a, b) => b - a).slice(0, 8);
+  return {
+    school: s.name, abbr: s.abbr, year: st.year, record: `${rec.W}-${rec.L}`, ovr: Math.round(top.reduce((a, b) => a + b, 0) / Math.max(1, top.length)),
+    payload: { v: 1, sid: s.id, name: s.name, abbr: s.abbr, color: s.color || '#555', roster: roster.map(packPlayer), tactics: JSON.parse(JSON.stringify(st.tactics || {})) },
+  };
+}
+// Your team (you coach) against a posted team, which plays with its owner's saved settings. Exhibition: nothing recorded.
+export function onlineGame(ctx, row) {
+  const pl = row.payload;
+  const roster = pl.roster.map(unpackPlayer);
+  const tac = { ...pl.tactics };
+  if (tac.rotation) tac.rotation = tac.rotation.filter((id) => roster.some((p) => p.id === id));
+  const away = { school: { id: `online-${row.code}`, name: pl.name, abbr: pl.abbr, color: pl.color }, roster, tactics: tac };
+  const home = { ...ctx.world.teams[ctx.state.schoolId], tactics: { ...ctx.state.tactics } };
+  if (away.school.id === home.school.id) away.school.abbr += '*';
+  const gm = new Game(home, away, { seed: `${ctx.state.seed}:online:${row.code}:${Date.now()}`, neutral: true });
+  gm.userSide = 'home';
+  gm.exhibition = true;
+  gm.coachable = true;
+  gm.onlineCode = row.code;
+  return gm;
+}
+
 // His rows plus the season in progress, for the player card.
 export function careerFor(ctx, pid) {
   const rows = (ctx.state.careers?.[pid] || []).slice();

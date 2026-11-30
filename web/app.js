@@ -91,6 +91,80 @@ const store = {
 const save = () => store.set(C.serializeCampaign(ctx));
 // after every game: save quietly (Preston, v1.26: no popup). A failed save still shows its warning.
 const saveGame = () => save();
+// ---------- online friend games (v1.28): a free Supabase project holds posted teams and head-to-head records ----------
+const ONLINE = { url: 'https://svgbmqjhbgqgtpsodowj.supabase.co/rest/v1', key: 'sb_publishable_qxkeTpmgfJy-bg5jyxbdpg__vx3_WX_' };
+async function api(path, body) {
+  const res = await fetch(`${ONLINE.url}/${path}`, { method: body ? 'POST' : 'GET', headers: { apikey: ONLINE.key, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const txt = await res.text(); let data = null; try { data = txt ? JSON.parse(txt) : null; } catch { /* not json */ }
+  if (!res.ok) throw new Error(data?.message || `server said ${res.status}`);
+  return data;
+}
+const randChars = (n, abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789') => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => abc[x % abc.length]).join('');
+function myOnline() {
+  const st = ctx.state;
+  if (!st.online) { st.online = { code: `${(ctx.school.abbr || 'TEAM').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5) || 'TEAM'}-${randChars(4)}`, secret: randChars(28, 'abcdefghijkmnpqrstuvwxyz23456789ABCDEFGHJKLMNPQRSTUVWXYZ'), name: '' }; save(); }
+  return st.online;
+}
+async function postTeam() {
+  const o = myOnline(), snap = C.onlineSnapshot(ctx);
+  for (let tries = 0; tries < 3; tries++) {
+    try {
+      await api('rpc/post_team', { p_code: o.code, p_secret: o.secret, p_school: snap.school, p_abbr: snap.abbr, p_coach: o.name || '', p_year: snap.year, p_record: snap.record, p_ovr: snap.ovr, p_payload: snap.payload });
+      o.posted = Date.now(); save(); return toast(`Posted! Friends can find you with code ${o.code}.`, 'ok');
+    } catch (e) {
+      if (/code taken/.test(e.message) && !o.posted) { o.code = `${o.code.split('-')[0]}-${randChars(4)}`; continue; }
+      return toast(`Could not post: ${/slow down/.test(e.message) ? 'wait a few seconds and try again' : e.message === 'Failed to fetch' ? 'no internet connection' : e.message}`, 'bad');
+    }
+  }
+}
+async function loadOnline() {
+  const o = ui.onl ||= {};
+  o.loading = true; o.err = ''; renderSheet();
+  try {
+    const q = (o.q || '').trim().toUpperCase();
+    const filt = q ? `&or=(code.ilike.*${encodeURIComponent(q)}*,school.ilike.*${encodeURIComponent(q)}*,coach.ilike.*${encodeURIComponent(q)}*)` : '';
+    o.rows = await api(`teams?select=code,school,abbr,coach,year,record,ovr,updated_at&order=updated_at.desc&limit=40${filt}`);
+    const me = ctx.state.online?.code;
+    o.h2h = me ? await api(`h2h?or=(a.eq.${me},b.eq.${me})`) : [];
+  } catch (e) { o.err = e.message === 'Failed to fetch' ? 'No internet connection (online play needs the phone app, not the preview).' : e.message; }
+  o.loading = false; if (ui.sheetView === 'online') renderSheet();
+}
+function seriesVs(code) {
+  const me = ctx.state.online?.code, h = (ui.onl?.h2h || []).find((x) => (x.a === me && x.b === code) || (x.b === me && x.a === code));
+  if (!h) return null;
+  return h.a === me ? [h.wins_a, h.wins_b] : [h.wins_b, h.wins_a];
+}
+async function playOnline(code) {
+  try {
+    const [row] = await api(`teams?select=code,school,abbr,coach,payload&code=eq.${encodeURIComponent(code)}`);
+    if (!row) return toast('That team is gone.', 'bad');
+    const gm = C.onlineGame(ctx, row); gm.onlineLabel = `${row.school}${row.coach ? ` (${row.coach})` : ''}`;
+    closeSheet(); startLive(gm, 'online');
+  } catch (e) { toast(`Could not load the team: ${e.message === 'Failed to fetch' ? 'no internet connection' : e.message}`, 'bad'); }
+}
+async function reportOnline(gm) {
+  const o = ctx.state.online, res = gm.result();
+  const won = res.winner === gm.userSide;
+  if (!o?.posted) return toast(`${won ? 'You won' : 'You lost'}. Post your team (Menu) so results count toward your series.`, won ? 'ok' : 'bad');
+  try {
+    const [h] = await api('rpc/report_result', { p_code: o.code, p_secret: o.secret, p_opp: gm.onlineCode, p_won: won });
+    const mine = h.a === o.code ? [h.wins_a, h.wins_b] : [h.wins_b, h.wins_a];
+    toast(`${won ? 'Win' : 'Loss'}. Series vs ${gm.onlineLabel || gm.onlineCode}: ${mine[0]}-${mine[1]}`, won ? 'ok' : 'bad');
+  } catch (e) { toast(`Result not recorded: ${/slow down/.test(e.message) ? 'too soon after the last game' : e.message}`, 'bad'); }
+}
+function sheetOnline() {
+  const o = ui.onl ||= {}, me = myOnline();
+  const rows = (o.rows || []).filter((r) => r.code !== me.code);
+  return `<h2>Play friends online</h2>
+    <div class="note">Your code: <b>${esc(me.code)}</b>${me.posted ? ` · posted ${new Date(me.posted).toLocaleDateString()}` : ' · not posted yet'}. Posting uploads your roster and your exact coaching settings. Re-post after changes.</div>
+    <div class="linkrow"><input id="onlName" placeholder="Name shown to friends (optional)" value="${esc(me.name || '')}" maxlength="30" autocomplete="off"><button class="btn primary" data-onlpost>${me.posted ? 'Re-post' : 'Post my team'}</button></div>
+    <div class="linkrow" style="margin-top:10px"><input id="onlQ" placeholder="Search a code, school or name" value="${esc(o.q || '')}" autocomplete="off"><button class="btn" data-onlsearch>Search</button></div>
+    ${o.loading ? '<div class="note">Loading…</div>' : o.err ? `<div class="note bad">${esc(o.err)}</div>` : ''}
+    ${rows.length ? `<table class="stand">${rows.map((r) => { const sr = seriesVs(r.code); return `<tr><td><b>${esc(r.school)}</b> <span class="muted">${esc(r.code)}</span>
+      <div class="muted aw-s">${r.coach ? `${esc(r.coach)} · ` : ''}${r.year || ''} · ${esc(r.record || '')} · team ${r.ovr ? ovc(r.ovr) : '-'}${sr ? ` · <b>you ${sr[0]}-${sr[1]}</b>` : ''}</div></td>
+      <td class="n"><button class="btn primary" data-onlplay="${esc(r.code)}">Play</button></td></tr>`; }).join('')}</table>` : !o.loading && !o.err && o.rows ? '<div class="note">No teams found.</div>' : ''}
+    <div class="note">Games are exhibitions: no record, stats or ratings change. Wins and losses count toward a head-to-head series that both of you see.</div>`;
+}
 // ---------- save backup: export to a file, import from one ----------
 async function exportText(text, name) {
   // Shared as plain text (.txt): iPhone/Android share sheets refuse .json files, which hid Dropbox and Files.
@@ -567,7 +641,7 @@ function renderSheet() {
   const html = {
     state: sheetState, recruit: sheetRecruit, board: sheetBoard, needs: sheetNeeds, news: sheetNews,
     endday: sheetEndDay, daysum: sheetDaySummary, summary: sheetSummary, menu: sheetMenu,
-    unplayed: sheetUnplayed, box: sheetBox, player: sheetPlayer, legend: sheetLegend, offseason: sheetOffseason, preoff: sheetPreOff, train: sheetTrain, draft: sheetDraft, ceremony: sheetCeremony, signings: sheetSignings, prestige: sheetPrestige, combine: sheetCombine,
+    unplayed: sheetUnplayed, box: sheetBox, player: sheetPlayer, legend: sheetLegend, online: sheetOnline, offseason: sheetOffseason, preoff: sheetPreOff, train: sheetTrain, draft: sheetDraft, ceremony: sheetCeremony, signings: sheetSignings, prestige: sheetPrestige, combine: sheetCombine,
   }[v]();
   body.innerHTML = html;
   $('sheetBack').classList.toggle('hidden', !sheetStack.length);
@@ -800,6 +874,7 @@ function sheetMenu() {
   return `<h2>Menu</h2><div class="note">Scout: ${esc(ctx.state.scout.name)} · accuracy ${ctx.state.scout.accuracy}, efficiency ${ctx.state.scout.efficiency}, charisma ${ctx.state.scout.charisma}, speed ${ctx.state.scout.speed}</div>
     <div class="note">Your game saves automatically on this device. Updates to the game never delete it. Export a copy now and then as a backup, or to move your career to another device.</div>
     <button class="btn primary wide" data-savenow>Save now</button>
+    <button class="btn wide" data-online style="margin-top:8px">Play friends online</button>
     <div class="two" style="margin-top:8px"><button class="btn" data-export>Save to Dropbox / Files</button><button class="btn" data-import>Import save</button></div>
     <div class="note">Export opens your phone's share sheet: pick Dropbox, or Save to Files. Import takes the file back from Files or Dropbox.</div>
     <div class="linkrow"><input id="menuLink" type="url" placeholder="Or paste a Dropbox link to a save" autocomplete="off"><button class="btn" data-importlink>Import</button></div>
@@ -818,6 +893,10 @@ function bindSheet(body) {
   on('[data-end]', (b) => doEndDay(b.dataset.end));
   on('[data-close]', () => closeSheet());
   on('[data-export]', () => exportSave());
+  on('[data-online]', () => { openSheet('online', 'full'); loadOnline(); });
+  on('[data-onlpost]', () => { const o = myOnline(); o.name = (body.querySelector('#onlName')?.value || '').trim().slice(0, 30); save(); postTeam().then(loadOnline); });
+  on('[data-onlsearch]', () => { (ui.onl ||= {}).q = body.querySelector('#onlQ')?.value || ''; loadOnline(); });
+  on('[data-onlplay]', (b) => playOnline(b.dataset.onlplay));
   on('[data-savenow]', () => save().then((ok) => { if (ok) toast('Saved ✓', 'ok'); }));
   on('[data-import]', () => $('importFile').click());
   on('[data-importlink]', () => importFromLink($('menuLink').value));
@@ -1839,9 +1918,10 @@ function finishLive() {
   live.done = true;
   clearTimeout(live.timer);
   if (live.kind === 'legends') { /* exhibition: nothing recorded */ }
+  else if (live.kind === 'online') reportOnline(live.gm);
   else if (live.kind === 'mcd') C.finishMcdGame(ctx, live.gm);
   else if (ctx.state.over) C.finishMMGame(ctx, live.gm); else C.finishUserGame(ctx, live.gm);
-  if (live.kind === 'legends' || live.kind === 'mcd') save(); else saveGame();
+  if (live.kind === 'legends' || live.kind === 'mcd' || live.kind === 'online') save(); else saveGame();
   renderLive();
   render();
 }
