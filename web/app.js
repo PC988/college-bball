@@ -135,28 +135,57 @@ async function loadOnline() {
 }
 function seriesVs(code) {
   const me = ctx.state.online?.code, h = (ui.onl?.h2h || []).find((x) => (x.a === me && x.b === code) || (x.b === me && x.a === code));
-  if (!h) return null;
-  return h.a === me ? [h.wins_a, h.wins_b] : [h.wins_b, h.wins_a];
+  if (!h || !(h.series_a + h.series_b)) return null;
+  return h.a === me ? [h.series_a, h.series_b] : [h.series_b, h.series_a];
+}
+// Best-of-5 series (Preston, v1.32): first to 3. Progress lives in your save (state.series[code]); only the finished
+// series is reported, so the head-to-head record counts series, not games.
+const seriesOf = (code) => ((ctx.state.series ||= {})[code] ||= { w: 0, l: 0, games: [] });
+async function fetchTeam(code) {
+  const [row] = await api(`teams?select=code,school,abbr,coach,payload&code=eq.${encodeURIComponent(code)}`);
+  if (!row) throw new Error('that team is gone');
+  return row;
 }
 async function playOnline(code) {
   try {
-    const [row] = await api(`teams?select=code,school,abbr,coach,payload&code=eq.${encodeURIComponent(code)}`);
-    if (!row) return toast('That team is gone.', 'bad');
-    const gm = C.onlineGame(ctx, row); gm.onlineLabel = `${row.school}${row.coach ? ` (${row.coach})` : ''}`;
-    closeSheet(); startLive(gm, 'online');
+    const row = await fetchTeam(code);
+    ui.seriesRow = { code: row.code, label: `${row.school}${row.coach ? ` (${row.coach})` : ''}` };
+    ui.seriesCache = row;
+    openSheet('series', 'half');
   } catch (e) { toast(`Could not load the team: ${e.message === 'Failed to fetch' ? 'no internet connection' : e.message}`, 'bad'); }
 }
-async function reportOnline(gm) {
-  const o = ctx.state.online, res = gm.result();
-  const won = res.winner === gm.userSide;
-  if (gm.onlineCode === o?.code) return toast(`${won ? 'You beat' : 'You lost to'} your own posted team. Practice game: no series record.`, won ? 'ok' : 'bad');
-  if (!o?.posted) return toast(`${won ? 'You won' : 'You lost'}. Post your team (Menu) so results count toward your series.`, won ? 'ok' : 'bad');
-  try {
-    const [h] = await api('rpc/report_result', { p_code: o.code, p_secret: o.secret, p_opp: gm.onlineCode, p_won: won });
-    const mine = h.a === o.code ? [h.wins_a, h.wins_b] : [h.wins_b, h.wins_a];
-    toast(`${won ? 'Win' : 'Loss'}. Series vs ${gm.onlineLabel || gm.onlineCode}: ${mine[0]}-${mine[1]}`, won ? 'ok' : 'bad');
-  } catch (e) { toast(`Result not recorded: ${/slow down/.test(e.message) ? 'too soon after the last game' : e.message}`, 'bad'); }
+function sheetSeries() {
+  const r = ui.seriesRow, sr = seriesOf(r.code), n = sr.w + sr.l + 1;
+  const prior = seriesVs(r.code);
+  return `<h2>Best of 5 vs ${esc(r.label)}</h2>
+    <div class="note">First to 3 wins the series. Only the series result counts toward your head-to-head${prior ? ` (now <b>${prior[0]}-${prior[1]}</b> in series)` : ''}.</div>
+    <div class="series-score"><b>${sr.w}</b> - <b>${sr.l}</b></div>
+    ${sr.games.length ? `<div class="muted aw-s" style="text-align:center">${sr.games.map((g, i) => `G${i + 1} ${g}`).join(' · ')}</div>` : ''}
+    <button class="btn primary wide" data-serplay style="margin-top:10px">Play game ${n} live</button>
+    <div class="two" style="margin-top:8px"><button class="btn" data-sersim="1">Sim game ${n}</button><button class="btn" data-sersim="all">Sim rest of series</button></div>`;
 }
+function onlineGameFor(row) { const gm = C.onlineGame(ctx, JSON.parse(JSON.stringify(row))); gm.onlineLabel = ui.seriesRow?.label || row.school; return gm; }
+// one finished game: add it to the series, and report the series when someone reaches 3
+async function seriesGameDone(gm, quiet) {
+  const sr = seriesOf(gm.onlineCode), res = gm.result();
+  const won = res.winner === gm.userSide, me = res[gm.userSide].score, them = res[gm.userSide === 'home' ? 'away' : 'home'].score;
+  if (won) sr.w++; else sr.l++;
+  sr.games.push(`${won ? 'W' : 'L'} ${me}-${them}`);
+  save();
+  if (sr.w < 3 && sr.l < 3) { if (!quiet) toast(`${won ? 'Win' : 'Loss'} ${me}-${them}. Series ${sr.w}-${sr.l}.`, won ? 'ok' : 'bad'); return false; }
+  const wonSeries = sr.w === 3, score = `${sr.w}-${sr.l}`;
+  delete ctx.state.series[gm.onlineCode]; save();
+  const o = ctx.state.online, label = gm.onlineLabel || gm.onlineCode;
+  if (gm.onlineCode === o?.code) { toast(`${wonSeries ? 'You won' : 'You lost'} the series ${score} vs your own posted team (practice, not recorded).`, wonSeries ? 'ok' : 'bad'); return true; }
+  if (!o?.posted) { toast(`${wonSeries ? 'Series won' : 'Series lost'} ${score}. Post your team (Menu) so series count toward your record.`, wonSeries ? 'ok' : 'bad'); return true; }
+  try {
+    const [h] = await api('rpc/report_series', { p_code: o.code, p_secret: o.secret, p_opp: gm.onlineCode, p_won: wonSeries, p_score: score });
+    const mine = h.a === o.code ? [h.series_a, h.series_b] : [h.series_b, h.series_a];
+    toast(`${wonSeries ? 'Series won' : 'Series lost'} ${score}. Series record vs ${label}: ${mine[0]}-${mine[1]}`, wonSeries ? 'ok' : 'bad');
+  } catch (e) { toast(`Series result not recorded: ${/slow down/.test(e.message) ? 'too soon after the last series' : e.message}`, 'bad'); }
+  return true;
+}
+function reportOnline(gm) { seriesGameDone(gm, false).then(() => { if (ui.sheetView === 'series') renderSheet(); }); }
 function sheetOnline() {
   const o = ui.onl ||= {}, me = myOnline();
   const rows = o.rows || []; // everyone's posts, yours included (Preston, v1.30)
@@ -168,9 +197,9 @@ function sheetOnline() {
     <div class="linkrow" style="margin-top:10px"><input id="onlQ" placeholder="Search a code, school or name" value="${esc(o.q || '')}" autocomplete="off"><button class="btn" data-onlsearch>Search</button></div>
     ${o.loading ? '<div class="note">Loading…</div>' : o.err ? `<div class="note bad">${esc(o.err)}</div>` : ''}
     ${rows.length ? `<table class="stand">${rows.map((r) => { const sr = seriesVs(r.code); return `<tr${mineCodes.includes(r.code) ? ' class="me"' : ''}><td><b>${esc(r.school)}</b> <span class="muted">${esc(r.code)}</span>${mineCodes.includes(r.code) ? ' <span class="tag">Yours</span>' : ''}
-      <div class="muted aw-s">${r.coach ? `${esc(r.coach)} · ` : ''}${r.year || ''} · ${esc(r.record || '')} · team ${r.ovr ? ovc(r.ovr) : '-'}${sr ? ` · <b>you ${sr[0]}-${sr[1]}</b>` : ''}</div></td>
-      <td class="n"><button class="btn primary" data-onlplay="${esc(r.code)}">Play</button></td></tr>`; }).join('')}</table>` : !o.loading && !o.err && o.rows ? '<div class="note">No teams found.</div>' : ''}
-    <div class="note">Games are exhibitions: no record, stats or ratings change. Wins and losses count toward a head-to-head series that both of you see.</div>`;
+      <div class="muted aw-s">${r.coach ? `${esc(r.coach)} · ` : ''}${r.year || ''} · ${esc(r.record || '')} · team ${r.ovr ? ovc(r.ovr) : '-'}${sr ? ` · <b>series ${sr[0]}-${sr[1]}</b>` : ''}</div></td>
+      <td class="n"><button class="btn primary" data-onlplay="${esc(r.code)}">${ctx.state.series?.[r.code] ? `Series ${ctx.state.series[r.code].w}-${ctx.state.series[r.code].l}` : 'Play'}</button></td></tr>`; }).join('')}</table>` : !o.loading && !o.err && o.rows ? '<div class="note">No teams found.</div>' : ''}
+    <div class="note">Every matchup is a best-of-5 series (first to 3): play games live or sim them. Only finished series count toward the head-to-head record you both see. Games don't touch your season.</div>`;
 }
 // ---------- save backup: export to a file, import from one ----------
 async function exportText(text, name) {
@@ -648,7 +677,7 @@ function renderSheet() {
   const html = {
     state: sheetState, recruit: sheetRecruit, board: sheetBoard, needs: sheetNeeds, news: sheetNews,
     endday: sheetEndDay, daysum: sheetDaySummary, summary: sheetSummary, menu: sheetMenu,
-    unplayed: sheetUnplayed, box: sheetBox, player: sheetPlayer, legend: sheetLegend, gplayer: sheetGamePlayer, online: sheetOnline, offseason: sheetOffseason, preoff: sheetPreOff, train: sheetTrain, draft: sheetDraft, ceremony: sheetCeremony, signings: sheetSignings, prestige: sheetPrestige, combine: sheetCombine,
+    unplayed: sheetUnplayed, box: sheetBox, player: sheetPlayer, legend: sheetLegend, gplayer: sheetGamePlayer, series: sheetSeries, online: sheetOnline, offseason: sheetOffseason, preoff: sheetPreOff, train: sheetTrain, draft: sheetDraft, ceremony: sheetCeremony, signings: sheetSignings, prestige: sheetPrestige, combine: sheetCombine,
   }[v]();
   body.innerHTML = html;
   $('sheetBack').classList.toggle('hidden', !sheetStack.length);
@@ -905,6 +934,12 @@ function bindSheet(body) {
   on('[data-onlpostL]', () => postTeam(true).then(loadOnline));
   on('[data-onlsearch]', () => { (ui.onl ||= {}).q = body.querySelector('#onlQ')?.value || ''; loadOnline(); });
   on('[data-onlplay]', (b) => playOnline(b.dataset.onlplay));
+  on('[data-serplay]', () => { const gm = onlineGameFor(ui.seriesCache); closeSheet(); startLive(gm, 'online'); });
+  on('[data-sersim]', async (b) => {
+    const all = b.dataset.sersim === 'all';
+    for (let i = 0; i < 5; i++) { const gm = onlineGameFor(ui.seriesCache); gm.sim(); const over = await seriesGameDone(gm, all); if (over) { closeSheet(); return; } if (!all) break; }
+    renderSheet();
+  });
   on('[data-savenow]', () => save().then((ok) => { if (ok) toast('Saved ✓', 'ok'); }));
   on('[data-import]', () => $('importFile').click());
   on('[data-importlink]', () => importFromLink($('menuLink').value));
@@ -1963,7 +1998,7 @@ function renderLive() {
   }));
   if ($('lSkip')) $('lSkip').onclick = () => { clearTimeout(live.timer); gm.interactive = false; if (gm.waiting) gm.callPlay(null); $('crit').classList.add('hidden'); const evs = []; while (!gm.done) evs.push(...gm.step()); live.hot = {}; addFeed(evs.filter((e) => e.type !== 'sub')); finishLive(); };
   if ($('lBox')) $('lBox').onclick = () => { $('live').classList.add('hidden'); ui.boxGi = gm.gi; ui.boxRes = ctx.lastGame; ui.boxSide = null; ui.boxShot = {}; openSheet('box', 'full'); };
-  if ($('lDone')) $('lDone').onclick = () => { $('live').classList.add('hidden'); closeSheet(); render(); };
+  if ($('lDone')) $('lDone').onclick = () => { $('live').classList.add('hidden'); closeSheet(); render(); if (live.kind === 'online' && ui.seriesRow && ctx.state.series?.[ui.seriesRow.code]) openSheet('series', 'half'); };
 }
 function finishLive() {
   if (live.done) return;

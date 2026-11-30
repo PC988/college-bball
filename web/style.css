@@ -551,3 +551,6 @@ html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; 
 /* all-time team (v1.29) */
 .ltchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.ltchip{border:1px solid #d5dbe3;background:#fff;border-radius:16px;padding:5px 10px;font-size:13px}.ltchip.on{background:var(--brand,#8c1d40);color:#fff;border-color:transparent}
 .stand.lt select{font-size:12px;padding:2px}.stand.lt tr.benchstart td{border-top:2px solid #c8ced6}
+
+/* online series (v1.32) */
+.series-score{text-align:center;font-size:34px;margin:6px 0}
