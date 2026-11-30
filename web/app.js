@@ -1078,6 +1078,7 @@ function bindPage(root) {
     C.setTactics(ctx, { minutes: plan, rotation: order.map((p) => p.id) }); save(); render();
   });
   on('[data-sv]', (b) => { ui.seasonView = b.dataset.v; render(); });
+  on('[data-mockmine]', (b) => { ui.mockMine = b.dataset.v === 'mine'; render(); });
   on('[data-ldmode]', (b) => { ui.ldMode = b.dataset.v; render(); });
   on('[data-ldcat]', (b) => { ui.ldCat = b.dataset.ldcat; render(); });
   on('[data-awyear]', (b) => { ui.awYear = b.dataset.awyear; render(); });
@@ -1182,6 +1183,22 @@ function renderSeason() {
   const root = $('page-season');
   const v = ui.seasonView;
   let body = '';
+  if (v === 'mock') {
+    const hotLabel = ([P, R, A, S, B]) => [P >= 28 && `${P} pts`, R >= 15 && `${R} reb`, A >= 12 && `${A} ast`, S + B >= 8 && `${S} stl ${B} blk`].filter(Boolean).join(', ') || `${P}/${R}/${A}`;
+    const me = ctx.state.schoolId, M = C.mockDraft(ctx, 60);
+    // movement since the last game day you looked (kept for this session only)
+    const snap = ui.mockSnap;
+    if (!snap || snap.day !== ctx.state.day || snap.year !== ctx.state.year) { ui.mockPrev = snap && snap.year === ctx.state.year ? snap.ranks : null; ui.mockSnap = { day: ctx.state.day, year: ctx.state.year, ranks: Object.fromEntries(M.map((x) => [x.pid, x.pick])) }; }
+    const prev = ui.mockPrev;
+    const move = (x) => { if (!prev) return ''; const was = prev[x.pid]; if (!was) return '<span class="mv up">NEW</span>'; const d = was - x.pick; return d > 0 ? `<span class="mv up">▲${d}</span>` : d < 0 ? `<span class="mv dn">▼${-d}</span>` : ''; };
+    const list = ui.mockMine ? M.filter((x) => x.sid === me) : M;
+    const sc = (sid) => ctx.world.teams[sid].school;
+    body = `<div class="panel"><div class="kick">Mock NBA Draft · after game ${Math.max(0, ctx.state.day - (ctx.state.gamePlayed ? 0 : 1))}</div>
+      <div class="note">Just for fun: ceiling, this season's form x3, and huge boosts for monster games in the last 3. Draft day uses the real formula.</div>
+      ${segHtml('mm2', [['all', 'All 60'], ['mine', 'Mine only']], ui.mockMine ? 'mine' : 'all', 'data-mockmine')}
+      ${list.length ? `<table class="stand mock">${list.map((x) => `<tr class="${x.sid === me ? 'me' : ''}"><td class="n"><b>${x.pick}</b>${x.pick === 30 ? '' : ''}</td><td>${pname(x.pid, esc(fullName(x.p)))} ${ovc(ovr(x.p))} ${move(x)}
+        <div class="muted aw-s">${x.p.pos} · ${x.p.cls} · ${esc(sc(x.sid).abbr)} · ${x.GP ? `${x.ppg.toFixed(1)}/${x.rpg.toFixed(1)}/${x.apg.toFixed(1)}` : 'no games yet'}${x.heat >= 6 && x.hotGame ? ` · <b class="hot">🔥 ${hotLabel(x.hotGame)}</b>` : ''}</div></td></tr>${x.pick === 30 && !ui.mockMine ? '<tr><td colspan="2" class="muted aw-s" style="text-align:center">Second round</td></tr>' : ''}`).join('')}</table>` : '<div class="note">None of your players project in the top 60 right now.</div>'}</div>`;
+  }
   if (v === 'schedule') body = `<div class="panel" style="padding:4px 12px">${ctx.schedule.map((x) => resRow(x, ctx.state.over ? 0 : ctx.state.day)).join('')}</div>`;
   if (v === 'standings') {
     const conf = ctx.world.conferences.find((c) => c.id === ctx.school.conference);
@@ -1308,7 +1325,7 @@ function renderSeason() {
     body = `${segHtml('hm', HIMODES, 'seasons', 'data-himode')}${done.length ? `<div class="filters">${done.map((d) => `<button data-hiyear="${d.year}" class="${d.year === yr ? 'on' : ''}">${sy(d.year)}</button>`).join('')}</div>${season}` : '<div class="note">Champions, rankings and award winners show up here once a season ends.</div>'}
       <div class="panel"><div class="kick">Your program</div>${h.length ? `<table class="stand"><tr><th>Season</th><th class="n">Record</th><th class="n">Conf</th><th class="n">Class</th><th>March</th><th class="n">Prestige</th></tr>${h.map((x) => `<tr><td>${x.year}-${String(x.year + 1).slice(2)}</td><td class="n">${x.W}-${x.L}</td><td class="n">${x.cW}-${x.cL}</td><td class="n">${x.signed}/${x.slots}</td><td class="muted">${esc(x.mm ? x.mm.replace('Lost in the ', '').replace('National champion', '🏆 Champs') : '—')}</td><td class="n">${x.prestige ? `${x.prestige[1]} <span class="muted">${sgn(x.prestige[1] - x.prestige[0])}</span>` : '—'}</td></tr>`).join('')}</table>` : '<div class="note">Your first season is in progress.</div>'}</div>`;
   }
-  root.innerHTML = `<h2>${ctx.state.year}-${String(ctx.state.year + 1).slice(2)} season</h2><div class="filters sv">${[['schedule', 'Schedule'], ['standings', 'Standings'], ['top25', 'Top 25'], ['leaders', 'Leaders'], ['awards', 'Awards']].concat(ctx.state.mm ? [['mm', 'March Madness']] : [], [['history', 'History']]).map(([k, l]) => `<button data-sv="${k}" data-v="${k}" class="${k === v ? 'on' : ''}">${l}</button>`).join('')}</div>${body}`;
+  root.innerHTML = `<h2>${ctx.state.year}-${String(ctx.state.year + 1).slice(2)} season</h2><div class="filters sv">${[['schedule', 'Schedule'], ['standings', 'Standings'], ['top25', 'Top 25'], ['leaders', 'Leaders'], ['mock', 'Mock Draft'], ['awards', 'Awards']].concat(ctx.state.mm ? [['mm', 'March Madness']] : [], [['history', 'History']]).map(([k, l]) => `<button data-sv="${k}" data-v="${k}" class="${k === v ? 'on' : ''}">${l}</button>`).join('')}</div>${body}`;
   bindPage(root);
 }
 

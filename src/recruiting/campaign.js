@@ -1430,6 +1430,35 @@ export function legendsGame(ctx, sid, pids, opp = null) {
   return gm;
 }
 
+// Mock draft (Preston, v1.27): just for fun, not how draft day works. Ceiling as usual, this season's form x3,
+// last season a little (more of it before 8 games), and a big heat bonus for monster games in the last 3.
+export function mockDraft(ctx, n = 60) {
+  const st = ctx.state, ps = ctx.season.playerStats || {};
+  const perf = T.draftPerf(ctx);
+  const prodOf = (PTS, REB, AST, STL, BLK) => PTS + 0.9 * REB + 1.2 * AST + 1.5 * STL + 1.5 * BLK;
+  const out = [];
+  for (const [sid, t] of Object.entries(ctx.world.teams)) for (const p of t.roster) {
+    if (p.walkOn) continue;
+    const s = ps[p.id], GP = s?.GP || 0;
+    const prev = (st.careers?.[p.id] || []).find((r) => r[0] === st.year - 1);
+    const prevForm = prev && prev[1] ? Math.max(-1.5, Math.min(4, (prodOf(prev[3], prev[4], prev[5], prev[6], prev[7]) / prev[1] - 14) / 4)) : 0;
+    const wPrev = GP >= 8 ? 0.2 : 0.2 + 0.6 * (1 - GP / 8);
+    const form = (1 - wPrev) * (perf[p.id] || 0) + wPrev * prevForm;
+    // heat: any huge game in his last 3, the most recent counts most (40 points is worth about +26: even a mid-major 71 jumps into the first round)
+    let heat = 0, hotGame = null;
+    (s?.last3 || []).forEach(([PTS, REB, AST, STL, BLK], i, arr) => {
+      const g = Math.max(0, PTS - 28) * 2.2 + Math.max(0, REB - 13) * 1 + Math.max(0, AST - 10) * 1.2 + Math.max(0, STL + BLK - 6) * 1;
+      const h = g * (i === arr.length - 1 ? 1 : 0.4);
+      if (h > heat) { heat = h; hotGame = [PTS, REB, AST, STL, BLK]; }
+    });
+    const now = ovr(p), cap = ovr(p, 'cap');
+    const v = cap + (({ FR: 2.5, SO: 1.7, JR: 0.8, SR: 0 })[p.cls] || 0) + 0.25 * (now - cap) + 3 * form + heat;
+    out.push({ pid: p.id, p, sid, v, heat: Math.round(heat * 10) / 10, GP, ppg: GP ? s.PTS / GP : 0, rpg: GP ? (s.ORB + s.DRB) / GP : 0, apg: GP ? s.AST / GP : 0, hotGame });
+  }
+  out.sort((a, b) => b.v - a.v);
+  return out.slice(0, n).map((x, i) => ({ ...x, pick: i + 1 }));
+}
+
 // His rows plus the season in progress, for the player card.
 export function careerFor(ctx, pid) {
   const rows = (ctx.state.careers?.[pid] || []).slice();

@@ -178,6 +178,7 @@ function addStats(world, season, tid, lines) {
       const g = [line.PTS, line.ORB + line.DRB, line.AST, line.STL, line.BLK, line.TPM];
       const hi = (s.hi ||= [0, 0, 0, 0, 0, 0]);
       g.forEach((v, i) => { if (v > hi[i]) hi[i] = v; });
+      (s.last3 ||= []).push([line.PTS, line.ORB + line.DRB, line.AST, line.STL, line.BLK]); if (s.last3.length > 3) s.last3.shift(); // mock draft heat
     }
   }
 }

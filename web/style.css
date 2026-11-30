@@ -544,3 +544,6 @@ html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; 
   #rotateMsg { display: flex; position: fixed; inset: 0; z-index: 9999; background: var(--navy, #0b1626); color: #fff; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 18px; font-weight: 700; text-align: center; padding: 20px; }
   #rotateMsg .ic { font-size: 44px; }
 }
+
+/* mock draft (v1.27) */
+.mv{font-size:11px;font-weight:700;margin-left:4px}.mv.up{color:#2e7d32}.mv.dn{color:#c62828}.hot{color:#d84315}
