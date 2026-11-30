@@ -130,12 +130,13 @@ async function loadOnline() {
     const filt = q ? `&or=(code.ilike.*${encodeURIComponent(q)}*,school.ilike.*${encodeURIComponent(q)}*,coach.ilike.*${encodeURIComponent(q)}*)` : '';
     o.rows = await api(`teams?select=code,school,abbr,coach,year,record,ovr,updated_at&order=updated_at.desc&limit=40${filt}`);
     const me = ctx.state.online?.code;
-    o.h2h = me ? await api(`h2h?or=(a.eq.${me},b.eq.${me})`) : [];
+    const codes = [me, ctx.state.onlineL?.code].filter(Boolean); // your team and your All-Time team (v1.34)
+    o.h2h = codes.length ? await api(`h2h?or=(${codes.map((c) => `a.eq.${c},b.eq.${c}`).join(',')})`) : [];
   } catch (e) { o.err = e.message === 'Failed to fetch' ? 'No internet connection (online play needs the phone app, not the preview).' : e.message; }
   o.loading = false; if (ui.sheetView === 'online') renderSheet();
 }
-function seriesVs(code) {
-  const me = ctx.state.online?.code, h = (ui.onl?.h2h || []).find((x) => (x.a === me && x.b === code) || (x.b === me && x.a === code));
+function seriesVs(code, me = ctx.state.online?.code) {
+  const h = (ui.onl?.h2h || []).find((x) => (x.a === me && x.b === code) || (x.b === me && x.a === code));
   if (!h || !(h.series_a + h.series_b)) return null;
   return h.a === me ? [h.series_a, h.series_b] : [h.series_b, h.series_a];
 }
@@ -186,33 +187,38 @@ async function seriesGameDone(gm, quiet) {
   } catch (e) {
     // keep it and send it again next time the online screen opens (v1.33: a server error used to lose the series)
     (ctx.state.seriesPending ||= []).push({ opp: gm.onlineCode, won: wonSeries, score, label }); save();
-    toast(`${wonSeries ? 'Series won' : 'Series lost'} ${score}. Couldn't reach the server, so it will be sent next time you open Play friends online.`, 'bad');
+    toast(`${wonSeries ? 'Series won' : 'Series lost'} ${score}. Not recorded yet (${e.message === 'Failed to fetch' ? 'no internet' : e.message}). It is saved and will be sent when you open Play friends online.`, 'bad');
   }
   return true;
 }
-async function flushPendingSeries() {
-  const o = ctx.state.online, list = ctx.state.seriesPending || [];
-  if (!o?.posted || !list.length) return;
-  const left = [];
-  for (const x of list) {
-    try { await api('rpc/report_series', { p_code: o.code, p_secret: o.secret, p_opp: x.opp, p_won: x.won, p_score: x.score }); toast(`Recorded your ${x.won ? 'series win' : 'series loss'} (${x.score}) vs ${x.label}.`, 'ok'); }
-    catch (e) { if (!/no such team|same team|bad score/.test(e.message)) left.push(x); }
+let flushing = null; // one flush at a time, or a series could be sent twice (v1.34)
+function flushPendingSeries() { return (flushing ||= flushPendingOnce().finally(() => { flushing = null; })); }
+async function flushPendingOnce() {
+  const o = ctx.state.online;
+  if (!o?.posted || !ctx.state.seriesPending?.length) return;
+  let sent = 0;
+  while (ctx.state.seriesPending.length) {
+    const x = ctx.state.seriesPending[0];
+    try { await api('rpc/report_series', { p_code: o.code, p_secret: o.secret, p_opp: x.opp, p_won: x.won, p_score: x.score }); sent++; }
+    catch (e) { if (!/no such team|same team|bad score/.test(e.message)) break; }
+    ctx.state.seriesPending.shift(); save();
   }
-  ctx.state.seriesPending = left; save();
+  if (sent) toast(`Sent ${sent} saved series result${sent > 1 ? 's' : ''} to the head-to-head record.`, 'ok');
 }
 function reportOnline(gm) { seriesGameDone(gm, false).then(() => { if (ui.sheetView === 'series') renderSheet(); }); }
 function sheetOnline() {
-  const o = ui.onl ||= {}, me = myOnline();
+  const o = ui.onl ||= {}, me = myOnline(), pend = ctx.state.seriesPending?.length || 0;
   const rows = o.rows || []; // everyone's posts, yours included (Preston, v1.30)
   const mineCodes = [me.code, ctx.state.onlineL?.code].filter(Boolean);
   return `<h2>Play friends online</h2>
+    ${pend ? `<div class="note" style="border-color:var(--bad,#c44)">${pend} series result${pend > 1 ? 's' : ''} saved on this device, waiting to send. ${me.posted ? 'Tap Search to retry.' : 'Post your team to send them.'}</div>` : ''}
     <div class="note">Your code: <b>${esc(me.code)}</b>${me.posted ? ` · posted ${new Date(me.posted).toLocaleDateString()}` : ' · not posted yet'}. Posting uploads your roster and your exact coaching settings. Re-post after changes.</div>
     <div class="linkrow"><input id="onlName" placeholder="Name shown to friends (optional)" value="${esc(me.name || '')}" maxlength="30" autocomplete="off"><button class="btn primary" data-onlpost>${me.posted ? 'Re-post' : 'Post my team'}</button></div>
     ${C.myLegendsTeam(ctx) ? `<div class="note" style="margin-top:8px">All-Time team code: <b>${esc(myOnline(true).code)}</b>${ctx.state.onlineL?.posted ? ` · posted ${new Date(ctx.state.onlineL.posted).toLocaleDateString()}` : ''}</div><button class="btn wide" data-onlpostL>${ctx.state.onlineL?.posted ? 'Re-post' : 'Post'} my All-Time team</button>` : '<div class="note" style="margin-top:8px">Build an All-Time team (History > Hall of Fame) to post it here too.</div>'}
     <div class="linkrow" style="margin-top:10px"><input id="onlQ" placeholder="Search a code, school or name" value="${esc(o.q || '')}" autocomplete="off"><button class="btn" data-onlsearch>Search</button></div>
     ${o.loading ? '<div class="note">Loading…</div>' : o.err ? `<div class="note bad">${esc(o.err)}</div>` : ''}
-    ${rows.length ? `<table class="stand">${rows.map((r) => { const sr = seriesVs(r.code); return `<tr${mineCodes.includes(r.code) ? ' class="me"' : ''}><td><b>${esc(r.school)}</b> <span class="muted">${esc(r.code)}</span>${mineCodes.includes(r.code) ? ' <span class="tag">Yours</span>' : ''}
-      <div class="muted aw-s">${r.coach ? `${esc(r.coach)} · ` : ''}${r.year || ''} · ${esc(r.record || '')} · team ${r.ovr ? ovc(r.ovr) : '-'}${sr ? ` · <b>series ${sr[0]}-${sr[1]}</b>` : ''}</div></td>
+    ${rows.length ? `<table class="stand">${rows.map((r) => { const recs = [[ctx.state.online?.code, ctx.school.abbr], [ctx.state.onlineL?.code, `${ctx.school.abbr} All-Time`]].filter(([c]) => c && c !== r.code).map(([c, n]) => { const x = seriesVs(r.code, c); return x ? `<b>${esc(n)} ${x[0]}-${x[1]} vs ${esc(r.abbr)}</b>` : ''; }).filter(Boolean).join(' · '); return `<tr${mineCodes.includes(r.code) ? ' class="me"' : ''}><td><b>${esc(r.school)}</b> <span class="muted">${esc(r.code)}</span>${mineCodes.includes(r.code) ? ' <span class="tag">Yours</span>' : ''}
+      <div class="muted aw-s">${r.coach ? `${esc(r.coach)} · ` : ''}${r.year || ''} · ${esc(r.record || '')} · team ${r.ovr ? ovc(r.ovr) : '-'}${recs ? `<div class="aw-s">Series: ${recs}</div>` : ''}</div></td>
       <td class="n"><button class="btn primary" data-onlplay="${esc(r.code)}">${ctx.state.series?.[r.code] ? `Series ${ctx.state.series[r.code].w}-${ctx.state.series[r.code].l}` : 'Play'}</button></td></tr>`; }).join('')}</table>` : !o.loading && !o.err && o.rows ? '<div class="note">No teams found.</div>' : ''}
     <div class="note">Every matchup is a best-of-5 series (first to 3): play games live or sim them. Only finished series count toward the head-to-head record you both see. Games don't touch your season.</div>`;
 }
