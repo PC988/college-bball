@@ -123,6 +123,7 @@ async function postTeam(legends = false) {
 }
 async function loadOnline() {
   const o = ui.onl ||= {};
+  await flushPendingSeries().catch(() => {});
   o.loading = true; o.err = ''; renderSheet();
   try {
     const q = (o.q || '').trim().toUpperCase();
@@ -182,8 +183,22 @@ async function seriesGameDone(gm, quiet) {
     const [h] = await api('rpc/report_series', { p_code: o.code, p_secret: o.secret, p_opp: gm.onlineCode, p_won: wonSeries, p_score: score });
     const mine = h.a === o.code ? [h.series_a, h.series_b] : [h.series_b, h.series_a];
     toast(`${wonSeries ? 'Series won' : 'Series lost'} ${score}. Series record vs ${label}: ${mine[0]}-${mine[1]}`, wonSeries ? 'ok' : 'bad');
-  } catch (e) { toast(`Series result not recorded: ${/slow down/.test(e.message) ? 'too soon after the last series' : e.message}`, 'bad'); }
+  } catch (e) {
+    // keep it and send it again next time the online screen opens (v1.33: a server error used to lose the series)
+    (ctx.state.seriesPending ||= []).push({ opp: gm.onlineCode, won: wonSeries, score, label }); save();
+    toast(`${wonSeries ? 'Series won' : 'Series lost'} ${score}. Couldn't reach the server, so it will be sent next time you open Play friends online.`, 'bad');
+  }
   return true;
+}
+async function flushPendingSeries() {
+  const o = ctx.state.online, list = ctx.state.seriesPending || [];
+  if (!o?.posted || !list.length) return;
+  const left = [];
+  for (const x of list) {
+    try { await api('rpc/report_series', { p_code: o.code, p_secret: o.secret, p_opp: x.opp, p_won: x.won, p_score: x.score }); toast(`Recorded your ${x.won ? 'series win' : 'series loss'} (${x.score}) vs ${x.label}.`, 'ok'); }
+    catch (e) { if (!/no such team|same team|bad score/.test(e.message)) left.push(x); }
+  }
+  ctx.state.seriesPending = left; save();
 }
 function reportOnline(gm) { seriesGameDone(gm, false).then(() => { if (ui.sheetView === 'series') renderSheet(); }); }
 function sheetOnline() {
