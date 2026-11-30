@@ -1079,7 +1079,8 @@ function bindPage(root) {
   on('[data-awyear]', (b) => { ui.awYear = b.dataset.awyear; render(); });
   on('[data-hiyear]', (b) => { ui.hiYear = b.dataset.hiyear; render(); });
   on('[data-himode]', (b) => { ui.hiMode = b.dataset.v; render(); });
-  on('[data-hofsid]', (b) => { ui.hofSid = b.dataset.hofsid; ui.hofQ = ''; ui.hofPick = []; render(); });
+  on('[data-hofsid]', (b) => { ui.hofSid = b.dataset.hofsid; ui.hofQ = ''; ui.hofPick = []; ui.hofAll = false; render(); });
+  on('[data-hofall]', () => { ui.hofAll = !ui.hofAll; render(); });
   on('[data-hofpick]', (b) => { const id = b.dataset.hofpick, l = (ui.hofPick ||= []); const i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else if (l.length < 10) l.push(id); render(); });
   on('[data-hofplay]', () => { const gm = C.legendsGame(ctx, ui.hofSid && ctx.world.teams[ui.hofSid] ? ui.hofSid : ctx.state.schoolId, ui.hofPick || []); if (gm) { save(); startLive(gm, 'legends'); } });
   const hq = root.querySelector('#hofQ');
@@ -1219,7 +1220,8 @@ function renderSeason() {
     const pg = (v, n) => (n ? (v / n).toFixed(1) : '0.0');
     const yrs = (x) => (x.y1 == null ? '' : x.y1 === x.y2 ? `${x.y1}-${String(x.y1 + 1).slice(2)}` : `${x.y1}-${String(x.y2 + 1).slice(2)}`);
     const who = (x) => (findPlayer(x.pid) ? pname(x.pid, esc(x.name)) : esc(x.name));
-    const rows = H.map((x, i) => `<tr class="${sel.includes(x.pid) ? 'me' : ''}"><td>${i + 1}</td><td><b>${who(x)}</b> <span class="muted">${x.pos}${yrs(x) ? ` · ${yrs(x)}` : ''}${x.active ? ' · <span class="tag">Active</span>' : ''}</span>
+    const shown = ui.hofAll ? H : H.slice(0, 10);
+    const rows = shown.map((x, i) => `<tr class="${sel.includes(x.pid) ? 'me' : ''}"><td>${i + 1}</td><td><b>${who(x)}</b> <span class="muted">${x.pos}${yrs(x) ? ` · ${yrs(x)}` : ''}${x.active ? ' · <span class="tag">Active</span>' : ''}</span>
       <div class="muted aw-s">${x.GP ? `${x.GP} games · ${pg(x.PTS, x.GP)} PPG · ${pg(x.REB, x.GP)} RPG · ${pg(x.AST, x.GP)} APG` : 'Stats from before records were kept'}</div>
       ${x.awards.length ? `<div class="muted aw-s">🏅 ${x.awards.map((a) => `${esc(a.award)} '${String(a.year + 1).slice(2)}`).join(', ')}</div>` : ''}</td><td class="n"><b>${x.legacy}</b></td>
       <td class="n">${x.playable ? `<button class="btn ghost hofpick ${sel.includes(x.pid) ? 'on' : ''}" data-hofpick="${x.pid}">${sel.includes(x.pid) ? '✓' : '+'}</button>` : `<span class="muted aw-s">${x.active && sid === ctx.state.schoolId ? 'On your team' : 'No ratings'}</span>`}</td></tr>`).join('');
@@ -1229,7 +1231,7 @@ function renderSeason() {
         <input id="hofQ" placeholder="Search any school" value="${esc(ui.hofQ || '')}" autocomplete="off">
         <div class="school-results">${hits.map((s) => `<button data-hofsid="${s.id}"><span>${esc(s.name)}</span><span class="muted">${s.tier} · ${s.state}</span></button>`).join('')}</div>
         ${sid !== ctx.state.schoolId ? `<button class="btn ghost" data-hofsid="${ctx.state.schoolId}" style="margin-top:6px">Back to ${esc(ctx.school.name)}</button>` : ''}</div>
-      <div class="panel"><div class="kick">Hall of Fame · ${esc(t.school.name)}</div>${H.length ? `<table class="stand aw hof"><tr><th>#</th><th>Player</th><th class="n">Legacy</th><th class="n"></th></tr>${rows}</table>` : '<div class="note">No legends yet. They show up once players log games here.</div>'}
+      <div class="panel"><div class="kick">Hall of Fame · ${esc(t.school.name)}</div>${H.length ? `<table class="stand aw hof"><tr><th>#</th><th>Player</th><th class="n">Legacy</th><th class="n"></th></tr>${rows}</table>${H.length > 10 ? `<button class="btn ghost wide" data-hofall style="margin-top:6px">${ui.hofAll ? 'Show top 10' : `Show all ${H.length}`}</button>` : ''}` : '<div class="note">No legends yet. They show up once players log games here.</div>'}
         <div class="note">Legacy = production at this school plus awards. Tap + on 5 to 10 legends to build a lineup. Players who left before v1.09 kept their stats and awards but not their ratings, so they can't play.</div>
         <button class="btn primary wide" data-hofplay ${sel.length >= 5 ? '' : 'disabled'}>${sel.length >= 5 ? `Play your team vs ${esc(t.school.name)} Legends (${sel.length})` : `Pick ${5 - sel.length} more legend${5 - sel.length === 1 ? '' : 's'} to play`}</button>
         <div class="note">Exhibition only: no record, stats or ratings change.</div></div>

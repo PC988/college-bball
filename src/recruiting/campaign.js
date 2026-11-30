@@ -1271,7 +1271,8 @@ export function programRecords(ctx) {
 // ---------- Hall of Fame: every program's best players ever, its draft picks, and a legends game ----------
 // Each program keeps its top HOF_KEEP departed players with a ratings snapshot from his last season, so the legends
 // can play again. Players who left before this existed have stats and awards only (no ratings to play with).
-const HOF_KEEP = 8;
+const HOF_KEEP = 8, HOF_KEEP_MINE = 40; // your own program keeps a deeper Hall (Preston, 2026-11-30)
+const hofKeep = (ctx, sid) => (sid === ctx.state.schoolId ? HOF_KEEP_MINE : HOF_KEEP);
 const HOF_SK = ['LAY', 'DNK', 'INS', 'MID', 'TPT', 'FTS', 'DRB', 'PAS', 'ORE', 'DRE', 'STL', 'BLK'], HOF_PH = ['STR', 'SPD', 'STM'];
 const packRatings = (p) => [...HOF_SK.map((k) => p.skills[k].cur), ...HOF_PH.map((k) => p.phys[k].cur)].map((v) => Math.max(0, Math.round(v)).toString(36).padStart(2, '0')).join('');
 const unpackRatings = (str) => { const v = str.match(/../g).map((x) => parseInt(x, 36)); return { skills: Object.fromEntries(HOF_SK.map((k, i) => [k, { cur: v[i], cap: v[i] }])), phys: Object.fromEntries(HOF_PH.map((k, i) => [k, { cur: v[12 + i], cap: v[12 + i] }])) }; };
@@ -1301,13 +1302,13 @@ function hofAdd(ctx, sid, e) {
   const list = ((st.hof ||= {})[sid] ||= []).filter((x) => x[0] !== e[0]);
   list.push(e);
   list.sort((a, b) => b[5] - a[5]);
-  st.hof[sid] = list.slice(0, HOF_KEEP);
+  st.hof[sid] = list.slice(0, hofKeep(ctx, sid));
 }
 function induct(ctx, sid, p, aw) {
   const L = legacyAt(ctx, p.id, sid, aw);
   if (!L.GP && !L.awards.length) return;
   const list = ctx.state.hof?.[sid] || [];
-  if (list.length >= HOF_KEEP && L.legacy <= list.at(-1)[5]) return;
+  if (list.length >= hofKeep(ctx, sid) && L.legacy <= list.at(-1)[5]) return;
   hofAdd(ctx, sid, [p.id, fullName(p), p.pos, p.ht, p.appearance?.seed ?? 0, L.legacy, L.y1, L.y2, L.GP, L.PTS, L.REB, L.AST, packRatings(p)]);
 }
 // Once per save: seed the Hall from what survives of the past (award winners everywhere, your own alumni's careers).
@@ -1322,26 +1323,36 @@ function hofBackfill(ctx) {
     const L = legacyAt(ctx, pid, sid, aw);
     hofAdd(ctx, sid, [pid, list[0].name, list[0].pos, 0, 0, L.legacy, L.y1 ?? list[0].year, L.y2 ?? list.at(-1).year, L.GP, L.PTS, L.REB, L.AST, '']);
   }
-  const me = st.schoolId;
+  hofAlumni(ctx, aw, live);
+  st.hofV = 2;
+}
+// Your alumni who aren't in your Hall yet (stats and awards only). Also runs once on older saves so the deeper
+// Hall fills back in with players the 8-man list had dropped.
+function hofAlumni(ctx, aw, live) {
+  const st = ctx.state, me = st.schoolId, have = new Set((st.hof[me] || []).map((x) => x[0]));
   for (const [pid, v] of Object.entries(st.alumni || {})) {
-    if (live.has(pid)) continue;
+    if (live.has(pid) || have.has(pid)) continue;
     const L = legacyAt(ctx, pid, me, aw);
     if (!L.GP) continue;
     const [name, pos] = v.split('|');
     hofAdd(ctx, me, [pid, name, pos, 0, 0, L.legacy, L.y1, L.y2, L.GP, L.PTS, L.REB, L.AST, '']);
   }
 }
-// A program's Hall of Fame: departed legends plus anyone on the current roster who already ranks. Top 10.
+// A program's Hall of Fame: departed legends plus anyone on the current roster who already ranks. Full list; the UI shows 10 until you tap Show all.
 export function hallOfFame(ctx, sid) {
   hofBackfill(ctx);
   const aw = awardIndex(ctx);
+  if (ctx.state.hofV !== 2) {
+    const live = new Set(); for (const t of Object.values(ctx.world.teams)) for (const p of t.roster) live.add(p.id);
+    hofAlumni(ctx, aw, live); ctx.state.hofV = 2;
+  }
   const t = ctx.world.teams[sid];
   const out = (ctx.state.hof[sid] || []).map(([pid, name, pos, ht, face, legacy, y1, y2, GP, PTS, REB, AST, rt]) => ({ pid, name, pos, ht, face, legacy, y1, y2, GP, PTS, REB, AST, playable: !!rt, active: false, awards: aw[sid]?.[pid] || [] }));
   for (const p of t?.roster || []) {
     const L = legacyAt(ctx, p.id, sid, aw);
     if (L.GP || L.awards.length) out.push({ pid: p.id, name: fullName(p), pos: p.pos, ht: p.ht, legacy: L.legacy, y1: L.y1, y2: L.y2, GP: L.GP, PTS: L.PTS, REB: L.REB, AST: L.AST, playable: sid !== ctx.state.schoolId, active: true, awards: L.awards });
   }
-  return out.sort((a, b) => b.legacy - a.legacy).slice(0, 10);
+  return out.sort((a, b) => b.legacy - a.legacy);
 }
 // Every NBA pick a program produced, newest first: [draftYear, pick, name, pos, nbaTeam].
 export function teamDraftPicks(ctx, sid) {
