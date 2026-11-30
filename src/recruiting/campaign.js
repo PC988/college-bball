@@ -1396,7 +1396,7 @@ export function hofPlayer(ctx, sid, pid) {
   if (!e) return null;
   const sp = e[1].indexOf(' ');
   const r = e[12] ? unpackRatings(e[12]) : { skills: {}, phys: {} };
-  return { id: `hof-${pid}`, fn: e[1].slice(0, sp), ln: e[1].slice(sp + 1), pos: e[2], ht: e[3] || 78, wt: 210, cls: 'SR', num: 0, appearance: { seed: e[4], v: 0 }, ...r };
+  return { id: `hof-${pid}`, fn: e[1].slice(0, sp), ln: e[1].slice(sp + 1), pos: e[2], ht: e[3] || 78, wt: 210, cls: 'SR', num: 0, traits: {}, appearance: { seed: e[4], v: 0 }, ...r };
 }
 // Every NBA pick a program produced, newest first: [draftYear, pick, name, pos, nbaTeam].
 export function teamDraftPicks(ctx, sid) {
@@ -1459,10 +1459,44 @@ export function mockDraft(ctx, n = 60) {
   return out.slice(0, n).map((x, i) => ({ ...x, pick: i + 1 }));
 }
 
+// ---------- My Legends Team (v1.29): 5-12 of your own Hall of Famers with their own coaching ----------
+// Stored as state.legTeam = { pids: [hof pid, ...] (starters first), tactics: {...keyed by 'hof-<pid>'} }.
+export function myLegendsTeam(ctx) {
+  const st = ctx.state, me = st.schoolId, lt = st.legTeam;
+  if (!lt?.pids?.length) return null;
+  const hof = hallOfFame(ctx, me);
+  const pids = lt.pids.filter((id) => hof.some((x) => x.pid === id && x.playable));
+  if (pids.length < 5) return null;
+  const roster = pids.map((id) => hofPlayer(ctx, me, id));
+  const s = ctx.school;
+  const tac = { tempo: 'normal', defense: 'man', focus: 'balanced', ...(lt.tactics || {}) };
+  tac.rotation = roster.map((p) => p.id);
+  tac.depth = Math.min(12, Math.max(7, roster.length));
+  return { school: { id: `hofteam-${me}`, name: `${s.name} All-Time`, abbr: `${s.abbr}★`, color: s.color || '#7a5c00' }, roster, tactics: tac };
+}
+// Your Legends Team (you coach it) vs your current team or vs another program's legends.
+export function myLegendsGame(ctx, opp = null) {
+  const home = myLegendsTeam(ctx);
+  if (!home) return null;
+  let away;
+  if (opp) { away = legendsSide(ctx, opp.sid, opp.pids); if (!away) return null; }
+  else away = { ...ctx.world.teams[ctx.state.schoolId], tactics: { ...ctx.state.tactics } };
+  const gm = new Game(home, away, { seed: `${ctx.state.seed}:mylegends:${Date.now()}`, neutral: true });
+  gm.userSide = 'home'; gm.exhibition = true; gm.coachable = true;
+  return gm;
+}
+
 // ---------- online friend games (v1.28) ----------
 // Snapshot of your team for posting: school, packed roster (ratings + faces) and your exact coaching settings.
-export function onlineSnapshot(ctx) {
+export function onlineSnapshot(ctx, { legends = false } = {}) {
   const st = ctx.state, t = ctx.world.teams[st.schoolId], s = t.school;
+  if (legends) {
+    const L = myLegendsTeam(ctx);
+    if (!L) return null;
+    const top = L.roster.map((p) => ovr(p)).sort((a, b) => b - a).slice(0, 8);
+    return { school: L.school.name, abbr: L.school.abbr, year: st.year, record: 'All-time', ovr: Math.round(top.reduce((a, b) => a + b, 0) / top.length),
+      payload: { v: 1, sid: L.school.id, name: L.school.name, abbr: L.school.abbr, color: L.school.color, roster: L.roster.map(packPlayer), tactics: JSON.parse(JSON.stringify(L.tactics)) } };
+  }
   const rec = standings(ctx.world, ctx.season)[st.schoolId] || { W: 0, L: 0 };
   const roster = t.roster.filter((p) => !p.walkOn || t.roster.length <= 12).slice(0, 15);
   const top = roster.map((p) => ovr(p)).sort((a, b) => b - a).slice(0, 8);

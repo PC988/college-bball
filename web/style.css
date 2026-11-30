@@ -547,3 +547,7 @@ html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; 
 
 /* mock draft (v1.27) */
 .mv{font-size:11px;font-weight:700;margin-left:4px}.mv.up{color:#2e7d32}.mv.dn{color:#c62828}.hot{color:#d84315}
+
+/* all-time team (v1.29) */
+.ltchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.ltchip{border:1px solid #d5dbe3;background:#fff;border-radius:16px;padding:5px 10px;font-size:13px}.ltchip.on{background:var(--brand,#8c1d40);color:#fff;border-color:transparent}
+.stand.lt select{font-size:12px;padding:2px}.stand.lt tr.benchstart td{border-top:2px solid #c8ced6}

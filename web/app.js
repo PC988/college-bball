@@ -100,13 +100,17 @@ async function api(path, body) {
   return data;
 }
 const randChars = (n, abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789') => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => abc[x % abc.length]).join('');
-function myOnline() {
-  const st = ctx.state;
-  if (!st.online) { st.online = { code: `${(ctx.school.abbr || 'TEAM').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5) || 'TEAM'}-${randChars(4)}`, secret: randChars(28, 'abcdefghijkmnpqrstuvwxyz23456789ABCDEFGHJKLMNPQRSTUVWXYZ'), name: '' }; save(); }
-  return st.online;
+// legends = your All-Time team (v1.29): its own code (like ASUAT-7KQ2), secret and series
+function myOnline(legends = false) {
+  const st = ctx.state, k = legends ? 'onlineL' : 'online';
+  const pre = (ctx.school.abbr || 'TEAM').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, legends ? 3 : 5) || 'TEAM';
+  if (!st[k]) { st[k] = { code: `${pre}${legends ? 'AT' : ''}-${randChars(4)}`, secret: randChars(28, 'abcdefghijkmnpqrstuvwxyz23456789ABCDEFGHJKLMNPQRSTUVWXYZ'), name: '' }; save(); }
+  return st[k];
 }
-async function postTeam() {
-  const o = myOnline(), snap = C.onlineSnapshot(ctx);
+async function postTeam(legends = false) {
+  const o = myOnline(legends), snap = C.onlineSnapshot(ctx, { legends });
+  if (!snap) return toast('Build your All-Time team first (History > Hall of Fame).', 'bad');
+  if (legends) o.name = ctx.state.online?.name || '';
   for (let tries = 0; tries < 3; tries++) {
     try {
       await api('rpc/post_team', { p_code: o.code, p_secret: o.secret, p_school: snap.school, p_abbr: snap.abbr, p_coach: o.name || '', p_year: snap.year, p_record: snap.record, p_ovr: snap.ovr, p_payload: snap.payload });
@@ -154,10 +158,11 @@ async function reportOnline(gm) {
 }
 function sheetOnline() {
   const o = ui.onl ||= {}, me = myOnline();
-  const rows = (o.rows || []).filter((r) => r.code !== me.code);
+  const rows = (o.rows || []).filter((r) => r.code !== me.code && r.code !== ctx.state.onlineL?.code);
   return `<h2>Play friends online</h2>
     <div class="note">Your code: <b>${esc(me.code)}</b>${me.posted ? ` · posted ${new Date(me.posted).toLocaleDateString()}` : ' · not posted yet'}. Posting uploads your roster and your exact coaching settings. Re-post after changes.</div>
     <div class="linkrow"><input id="onlName" placeholder="Name shown to friends (optional)" value="${esc(me.name || '')}" maxlength="30" autocomplete="off"><button class="btn primary" data-onlpost>${me.posted ? 'Re-post' : 'Post my team'}</button></div>
+    ${C.myLegendsTeam(ctx) ? `<div class="note" style="margin-top:8px">All-Time team code: <b>${esc(myOnline(true).code)}</b>${ctx.state.onlineL?.posted ? ` · posted ${new Date(ctx.state.onlineL.posted).toLocaleDateString()}` : ''}</div><button class="btn wide" data-onlpostL>${ctx.state.onlineL?.posted ? 'Re-post' : 'Post'} my All-Time team</button>` : '<div class="note" style="margin-top:8px">Build an All-Time team (History > Hall of Fame) to post it here too.</div>'}
     <div class="linkrow" style="margin-top:10px"><input id="onlQ" placeholder="Search a code, school or name" value="${esc(o.q || '')}" autocomplete="off"><button class="btn" data-onlsearch>Search</button></div>
     ${o.loading ? '<div class="note">Loading…</div>' : o.err ? `<div class="note bad">${esc(o.err)}</div>` : ''}
     ${rows.length ? `<table class="stand">${rows.map((r) => { const sr = seriesVs(r.code); return `<tr><td><b>${esc(r.school)}</b> <span class="muted">${esc(r.code)}</span>
@@ -895,6 +900,7 @@ function bindSheet(body) {
   on('[data-export]', () => exportSave());
   on('[data-online]', () => { openSheet('online', 'full'); loadOnline(); });
   on('[data-onlpost]', () => { const o = myOnline(); o.name = (body.querySelector('#onlName')?.value || '').trim().slice(0, 30); save(); postTeam().then(loadOnline); });
+  on('[data-onlpostL]', () => postTeam(true).then(loadOnline));
   on('[data-onlsearch]', () => { (ui.onl ||= {}).q = body.querySelector('#onlQ')?.value || ''; loadOnline(); });
   on('[data-onlplay]', (b) => playOnline(b.dataset.onlplay));
   on('[data-savenow]', () => save().then((ok) => { if (ok) toast('Saved ✓', 'ok'); }));
@@ -1169,12 +1175,19 @@ function bindPage(root) {
   on('[data-hofpick]', (b) => togg('hofPick', b.dataset.hofpick));
   on('[data-hofpick2]', (b) => togg('hofPick2', b.dataset.hofpick2));
   on('[data-hofvs]', (b) => { ui.hofVs = b.dataset.v; render(); });
+  on('[data-ltplaymine]', () => { const gm = C.myLegendsGame(ctx, null); if (gm) { save(); startLive(gm, 'legends'); } });
+  const LT = () => (ctx.state.legTeam ||= { pids: [], tactics: {} });
+  on('[data-ltadd]', (b) => { const l = LT().pids, id = b.dataset.ltadd, i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else if (l.length < 12) l.push(id); save(); render(); });
+  on('[data-ltup]', (b) => { const l = LT().pids, i = l.indexOf(b.dataset.ltup); if (i > 0) { [l[i - 1], l[i]] = [l[i], l[i - 1]]; save(); render(); } });
+  on('[data-lttac]', (b) => { LT().tactics[b.dataset.lttac] = b.dataset.v; save(); render(); });
+  root.querySelectorAll('[data-ltmin]').forEach((x) => (x.onchange = () => { const t = LT().tactics; t.minutes ||= {}; if (Number(x.value)) t.minutes['hof-' + x.dataset.ltmin] = Number(x.value); else delete t.minutes['hof-' + x.dataset.ltmin]; save(); }));
+  root.querySelectorAll('[data-ltshot]').forEach((x) => (x.onchange = () => { const t = LT().tactics; (t.shotTend ||= {})['hof-' + x.dataset.ltshot] = Number(x.value); save(); }));
   on('[data-hofsid2]', (b) => { ui.hofSid2 = b.dataset.hofsid2; ui.hofQ2 = ''; ui.hofPick2 = []; render(); });
   on('[data-hofcard]', (b) => { const [sid, pid] = b.dataset.hofcard.split('|'); ui.legend = { sid, pid }; openSheet('legend', 'full'); });
   on('[data-hofplay]', () => {
     const me = ctx.state.schoolId, sid = ui.hofSid && ctx.world.teams[ui.hofSid] ? ui.hofSid : me;
     const opp = ui.hofVs === 'legends' ? { sid: ui.hofSid2 && ctx.world.teams[ui.hofSid2] ? ui.hofSid2 : me, pids: ui.hofPick2 || [] } : null;
-    const gm = C.legendsGame(ctx, sid, ui.hofPick || [], opp);
+    const gm = ui.hofVs === 'alltime' ? C.myLegendsGame(ctx, opp) : C.legendsGame(ctx, sid, ui.hofPick || [], opp);
     if (gm) { save(); startLive(gm, 'legends'); }
   });
   const hq2 = root.querySelector('#hofQ2');
@@ -1328,7 +1341,7 @@ function renderSeason() {
     const sid = ui.hofSid && ctx.world.teams[ui.hofSid] ? ui.hofSid : me;
     const t = ctx.world.teams[sid];
     const H = C.hallOfFame(ctx, sid), picks = C.teamDraftPicks(ctx, sid);
-    const vs = ui.hofVs === 'legends';
+    const vs = ui.hofVs === 'legends' || ui.hofVs === 'alltime', allT = ui.hofVs === 'alltime';
     const sid2 = ui.hofSid2 && ctx.world.teams[ui.hofSid2] ? ui.hofSid2 : me;
     const H2 = vs ? C.hallOfFame(ctx, sid2) : [];
     ui.hofPick = (ui.hofPick ||= []).filter((id) => H.some((x) => x.pid === id && x.playable));
@@ -1344,9 +1357,9 @@ function renderSeason() {
     const table = (L, s, l, attr, all) => `<table class="stand aw hof"><tr><th>#</th><th>Player</th><th class="n">Legacy</th><th class="n"></th></tr>${(all ? L : L.slice(0, 10)).map((x, i) => row(x, i, s, l, attr)).join('')}</table>`;
     const search = (id, q, attr) => { const hits = q ? SCHOOL_DATA.schools.filter((s) => ctx.world.teams[s.id] && (s.name.toLowerCase().includes(q) || s.abbr.toLowerCase() === q)).slice(0, 6) : []; return `<input id="${id}" placeholder="Search any school" value="${esc(q || '')}" autocomplete="off"><div class="school-results">${hits.map((s) => `<button ${attr}="${s.id}"><span>${esc(s.name)}</span><span class="muted">${s.tier} · ${s.state}</span></button>`).join('')}</div>`; };
     const need = (n) => Math.max(0, 5 - n);
-    const ready = sel.length >= 5 && (!vs || sel2.length >= 5);
+    const ready = allT ? sel2.length >= 5 : sel.length >= 5 && (!vs || sel2.length >= 5);
     const t2 = ctx.world.teams[sid2];
-    const playLabel = ready ? (vs ? `Play ${esc(t.school.name)} Legends vs ${esc(t2.school.name)} Legends` : `Play your team vs ${esc(t.school.name)} Legends (${sel.length})`)
+    const playLabel = allT ? (ready ? `Play ${esc(ctx.school.abbr)} All-Time vs ${esc(t2.school.name)} Legends` : `Pick ${need(sel2.length)} more ${esc(t2.school.abbr)} legend${need(sel2.length) === 1 ? '' : 's'}`) : ready ? (vs ? `Play ${esc(t.school.name)} Legends vs ${esc(t2.school.name)} Legends` : `Play your team vs ${esc(t.school.name)} Legends (${sel.length})`)
       : need(sel.length) ? `Pick ${need(sel.length)} more ${esc(t.school.abbr)} legend${need(sel.length) === 1 ? '' : 's'}` : `Pick ${need(sel2.length)} more ${esc(t2.school.abbr)} legend${need(sel2.length) === 1 ? '' : 's'}`;
     body = `${segHtml('hm', HIMODES, 'hof', 'data-himode')}
       <div class="panel"><div class="kick">Pick a program</div>
@@ -1354,11 +1367,13 @@ function renderSeason() {
         ${sid !== me ? `<button class="btn ghost" data-hofsid="${me}" style="margin-top:6px">Back to ${esc(ctx.school.name)}</button>` : ''}</div>
       <div class="panel"><div class="kick">Hall of Fame · ${esc(t.school.name)}</div>${H.length ? `${table(H, sid, sel, 'data-hofpick', ui.hofAll)}${H.length > 10 ? `<button class="btn ghost wide" data-hofall style="margin-top:6px">${ui.hofAll ? 'Show top 10' : `Show all ${H.length}`}</button>` : ''}` : '<div class="note">No legends yet. Players get in once they are drafted.</div>'}
         <div class="note">Drafted players only. Legacy = awards (x3) + draft spot (#1 pick +150, lottery +100, 1st round +60, 2nd round +30) + a little production. Tap a name for his card.</div></div>
+      ${sid === me ? allTimePanel(H) : ''}
       <div class="panel"><div class="kick">Legends game</div>
-        ${segHtml('hvs', [['mine', 'My team vs legends'], ['legends', 'Legends vs legends']], vs ? 'legends' : 'mine', 'data-hofvs')}
-        <div class="note">Tap + on 5 to 10 ${esc(t.school.name)} legends above${vs ? ', then 5 to 10 opponents below' : ''}. You coach ${vs ? `the ${esc(t.school.name)} legends` : 'your team'}: tactics and late-game calls, same as a real game.</div>
+        ${segHtml('hvs', [['mine', 'My team'], ['legends', 'Legends vs legends'], ['alltime', 'My All-Time']], allT ? 'alltime' : vs ? 'legends' : 'mine', 'data-hofvs')}
+        <div class="note">${allT ? `Your All-Time team (built on your own Hall of Fame page) against 5 to 10 legends you pick below${C.myLegendsTeam(ctx) ? '' : '. <b>Build your All-Time team first.</b>'}` : `Tap + on 5 to 10 ${esc(t.school.name)} legends above${vs ? ', then 5 to 10 opponents below' : ''}. You coach ${vs ? `the ${esc(t.school.name)} legends` : 'your team'}`}: tactics and late-game calls, same as a real game.</div>
         ${vs ? `<div class="sec">Opponent legends</div>${search('hofQ2', ui.hofQ2, 'data-hofsid2')}<div class="kick" style="margin-top:8px">${esc(t2.school.name)}</div>${H2.some((x) => x.playable) ? table(H2.filter((x) => x.playable), sid2, sel2, 'data-hofpick2', true) : '<div class="note">No legends with ratings here yet.</div>'}` : ''}
-        <button class="btn primary wide" data-hofplay ${ready ? '' : 'disabled'} style="margin-top:8px">${playLabel}</button>
+        <button class="btn primary wide" data-hofplay ${ready && (!allT || C.myLegendsTeam(ctx)) ? '' : 'disabled'} style="margin-top:8px">${playLabel}</button>
+        ${allT && C.myLegendsTeam(ctx) ? '<button class="btn wide" data-ltplaymine style="margin-top:6px">Play All-Time vs my current team</button>' : ''}
         <div class="note">Exhibition only: no record, stats or ratings change.</div></div>
       <div class="panel"><div class="kick">NBA draft picks · ${esc(t.school.name)}</div>${picks.length ? `<table class="stand"><tr><th>Draft</th><th class="n">Pick</th><th>Player</th><th>NBA team</th></tr>${picks.map(([y, pk, n, pos, team]) => `<tr><td>${y}</td><td class="n">#${pk}${pk <= 30 ? '' : ' <span class="muted">(2nd)</span>'}</td><td>${esc(n)} <span class="muted">${pos}</span></td><td class="muted">${esc(team)}</td></tr>`).join('')}</table>` : '<div class="note">No picks on record.</div>'}
         ${sid !== me ? '<div class="note">Other schools\' picks are recorded from v1.09 on.</div>' : ''}</div>`;
@@ -1617,6 +1632,25 @@ const ordinal = (k) => k + (['th', 'st', 'nd', 'rd'][(k % 100 > 10 && k % 100 < 
 function findPlayer(pid) {
   for (const [sid, t] of Object.entries(ctx.world.teams)) { const p = t.roster.find((x) => x.id === pid); if (p) return { p, sid, school: t.school }; }
   return null;
+}
+// My All-Time team (v1.29): pick 5-12 of your own legends, order them (first 5 start), set their coaching.
+function allTimePanel(H) {
+  const lt = ctx.state.legTeam || { pids: [], tactics: {} }, tac = lt.tactics || {};
+  const play = H.filter((x) => x.playable), on = lt.pids.filter((id) => play.some((x) => x.pid === id));
+  const byId = Object.fromEntries(play.map((x) => [x.pid, x]));
+  const mins = [0, 10, 15, 20, 24, 28, 30, 32, 34, 36, 38, 40], tends = [-5, -3, -1, 0, 1, 3, 5];
+  const opt = (vals, cur, lbl) => vals.map((v) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${lbl(v)}</option>`).join('');
+  const rows = on.map((id, i) => { const x = byId[id], m = tac.minutes?.['hof-' + id] || 0, sh = tac.shotTend?.['hof-' + id] || 0;
+    return `<tr${i === 5 ? ' class="benchstart"' : ''}><td class="n">${i < 5 ? `<b>${i + 1}</b>` : i + 1}</td><td><b>${esc(x.name.split(' ').slice(-1)[0])}</b> <span class="muted">${x.pos}</span> ${ovc(x.ovr)}</td>
+      <td><select data-ltmin="${id}">${opt(mins, m, (v) => (v ? `${v}m` : 'Auto'))}</select></td><td><select data-ltshot="${id}">${opt(tends, sh, (v) => `${v > 0 ? '+' : ''}${v} sh`)}</select></td>
+      <td class="n">${i ? `<button class="btn ghost hofpick" data-ltup="${id}">▲</button>` : ''}</td></tr>`; }).join('');
+  return `<div class="panel"><div class="kick">My All-Time team · ${esc(ctx.school.name)}</div>
+    <div class="note">Tap legends to add them (5 to 12). The first 5 start, ▲ moves a player up. Set minutes and shot tendency like your real team. ${C.myLegendsTeam(ctx) ? 'Ready: play it in Legends game below, or post it online (Menu > Play friends online).' : `Add ${Math.max(0, 5 - on.length)} more to play.`}</div>
+    <div class="ltchips">${play.map((x) => `<button class="ltchip ${on.includes(x.pid) ? 'on' : ''}" data-ltadd="${x.pid}">${esc(x.name)} <b>${x.ovr}</b></button>`).join('')}</div>
+    ${on.length ? `<table class="stand lt">${rows}</table>
+    <div class="sec">Tempo</div>${segHtml('tempo', TEMPO, tac.tempo || 'normal', 'data-lttac')}
+    <div class="sec">Defense</div>${segHtml('defense', DEF, tac.defense || 'man', 'data-lttac')}
+    <div class="sec">Offense focus</div>${segHtml('focus', FOCUS, tac.focus || 'balanced', 'data-lttac')}` : ''}</div>`;
 }
 // A Hall of Famer's card: face, OVR, ratings, college averages, awards, draft spot.
 function sheetLegend() {
