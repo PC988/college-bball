@@ -565,7 +565,7 @@ function renderSheet() {
   const html = {
     state: sheetState, recruit: sheetRecruit, board: sheetBoard, needs: sheetNeeds, news: sheetNews,
     endday: sheetEndDay, daysum: sheetDaySummary, summary: sheetSummary, menu: sheetMenu,
-    unplayed: sheetUnplayed, box: sheetBox, player: sheetPlayer, offseason: sheetOffseason, preoff: sheetPreOff, train: sheetTrain, draft: sheetDraft, ceremony: sheetCeremony, signings: sheetSignings, prestige: sheetPrestige, combine: sheetCombine,
+    unplayed: sheetUnplayed, box: sheetBox, player: sheetPlayer, legend: sheetLegend, offseason: sheetOffseason, preoff: sheetPreOff, train: sheetTrain, draft: sheetDraft, ceremony: sheetCeremony, signings: sheetSignings, prestige: sheetPrestige, combine: sheetCombine,
   }[v]();
   body.innerHTML = html;
   $('sheetBack').classList.toggle('hidden', !sheetStack.length);
@@ -1081,8 +1081,20 @@ function bindPage(root) {
   on('[data-himode]', (b) => { ui.hiMode = b.dataset.v; render(); });
   on('[data-hofsid]', (b) => { ui.hofSid = b.dataset.hofsid; ui.hofQ = ''; ui.hofPick = []; ui.hofAll = false; render(); });
   on('[data-hofall]', () => { ui.hofAll = !ui.hofAll; render(); });
-  on('[data-hofpick]', (b) => { const id = b.dataset.hofpick, l = (ui.hofPick ||= []); const i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else if (l.length < 10) l.push(id); render(); });
-  on('[data-hofplay]', () => { const gm = C.legendsGame(ctx, ui.hofSid && ctx.world.teams[ui.hofSid] ? ui.hofSid : ctx.state.schoolId, ui.hofPick || []); if (gm) { save(); startLive(gm, 'legends'); } });
+  const togg = (key, id) => { const l = (ui[key] ||= []); const i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else if (l.length < 10) l.push(id); render(); };
+  on('[data-hofpick]', (b) => togg('hofPick', b.dataset.hofpick));
+  on('[data-hofpick2]', (b) => togg('hofPick2', b.dataset.hofpick2));
+  on('[data-hofvs]', (b) => { ui.hofVs = b.dataset.v; render(); });
+  on('[data-hofsid2]', (b) => { ui.hofSid2 = b.dataset.hofsid2; ui.hofQ2 = ''; ui.hofPick2 = []; render(); });
+  on('[data-hofcard]', (b) => { const [sid, pid] = b.dataset.hofcard.split('|'); ui.legend = { sid, pid }; openSheet('legend', 'full'); });
+  on('[data-hofplay]', () => {
+    const me = ctx.state.schoolId, sid = ui.hofSid && ctx.world.teams[ui.hofSid] ? ui.hofSid : me;
+    const opp = ui.hofVs === 'legends' ? { sid: ui.hofSid2 && ctx.world.teams[ui.hofSid2] ? ui.hofSid2 : me, pids: ui.hofPick2 || [] } : null;
+    const gm = C.legendsGame(ctx, sid, ui.hofPick || [], opp);
+    if (gm) { save(); startLive(gm, 'legends'); }
+  });
+  const hq2 = root.querySelector('#hofQ2');
+  if (hq2) hq2.oninput = (e) => { ui.hofQ2 = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; render(); const n = document.getElementById('hofQ2'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
   const hq = root.querySelector('#hofQ');
   if (hq) hq.oninput = (e) => { ui.hofQ = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; render(); const n = document.getElementById('hofQ'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
   on('[data-hiaw]', (b) => { ui.awYear = b.dataset.hiaw; ui.seasonView = 'awards'; render(); });
@@ -1212,31 +1224,44 @@ function renderSeason() {
   }
   if (v === 'mm' && ctx.state.mm) body = bracketHtml();
   if (v === 'history' && ui.hiMode === 'hof') {
-    const sid = ui.hofSid && ctx.world.teams[ui.hofSid] ? ui.hofSid : ctx.state.schoolId;
+    const me = ctx.state.schoolId;
+    const sid = ui.hofSid && ctx.world.teams[ui.hofSid] ? ui.hofSid : me;
     const t = ctx.world.teams[sid];
     const H = C.hallOfFame(ctx, sid), picks = C.teamDraftPicks(ctx, sid);
-    const sel = (ui.hofPick ||= []).filter((id) => H.some((x) => x.pid === id && x.playable));
-    ui.hofPick = sel;
+    const vs = ui.hofVs === 'legends';
+    const sid2 = ui.hofSid2 && ctx.world.teams[ui.hofSid2] ? ui.hofSid2 : me;
+    const H2 = vs ? C.hallOfFame(ctx, sid2) : [];
+    ui.hofPick = (ui.hofPick ||= []).filter((id) => H.some((x) => x.pid === id && x.playable));
+    ui.hofPick2 = (ui.hofPick2 ||= []).filter((id) => H2.some((x) => x.pid === id && x.playable));
+    const sel = ui.hofPick, sel2 = ui.hofPick2;
     const pg = (v, n) => (n ? (v / n).toFixed(1) : '0.0');
     const yrs = (x) => (x.y1 == null ? '' : x.y1 === x.y2 ? `${x.y1}-${String(x.y1 + 1).slice(2)}` : `${x.y1}-${String(x.y2 + 1).slice(2)}`);
-    const who = (x) => (findPlayer(x.pid) ? pname(x.pid, esc(x.name)) : esc(x.name));
-    const shown = ui.hofAll ? H : H.slice(0, 10);
-    const rows = shown.map((x, i) => `<tr class="${sel.includes(x.pid) ? 'me' : ''}"><td>${i + 1}</td><td><b>${who(x)}</b> <span class="muted">${x.pos}${yrs(x) ? ` · ${yrs(x)}` : ''}${x.active ? ' · <span class="tag">Active</span>' : ''}</span>
+    const pickTag = (x) => (x.pick ? `<span class="tag">#${x.pick} pick '${String(x.draftYear).slice(2)}</span>` : '');
+    const row = (x, i, s, l, attr) => `<tr class="${l.includes(x.pid) ? 'me' : ''}"><td>${i + 1}</td><td><button class="pname" data-hofcard="${s}|${x.pid}"><b>${esc(x.name)}</b></button> <span class="muted">${x.pos}${yrs(x) ? ` · ${yrs(x)}` : ''}</span> ${x.ovr ? ovc(x.ovr) : ''} ${pickTag(x)}
       <div class="muted aw-s">${x.GP ? `${x.GP} games · ${pg(x.PTS, x.GP)} PPG · ${pg(x.REB, x.GP)} RPG · ${pg(x.AST, x.GP)} APG` : 'Stats from before records were kept'}</div>
       ${x.awards.length ? `<div class="muted aw-s">🏅 ${x.awards.map((a) => `${esc(a.award)} '${String(a.year + 1).slice(2)}`).join(', ')}</div>` : ''}</td><td class="n"><b>${x.legacy}</b></td>
-      <td class="n">${x.playable ? `<button class="btn ghost hofpick ${sel.includes(x.pid) ? 'on' : ''}" data-hofpick="${x.pid}">${sel.includes(x.pid) ? '✓' : '+'}</button>` : `<span class="muted aw-s">${x.active && sid === ctx.state.schoolId ? 'On your team' : 'No ratings'}</span>`}</td></tr>`).join('');
-    const hits = ui.hofQ ? SCHOOL_DATA.schools.filter((s) => ctx.world.teams[s.id] && (s.name.toLowerCase().includes(ui.hofQ) || s.abbr.toLowerCase() === ui.hofQ)).slice(0, 6) : [];
+      <td class="n">${x.playable ? `<button class="btn ghost hofpick ${l.includes(x.pid) ? 'on' : ''}" ${attr}="${x.pid}">${l.includes(x.pid) ? '✓' : '+'}</button>` : '<span class="muted aw-s">No ratings</span>'}</td></tr>`;
+    const table = (L, s, l, attr, all) => `<table class="stand aw hof"><tr><th>#</th><th>Player</th><th class="n">Legacy</th><th class="n"></th></tr>${(all ? L : L.slice(0, 10)).map((x, i) => row(x, i, s, l, attr)).join('')}</table>`;
+    const search = (id, q, attr) => { const hits = q ? SCHOOL_DATA.schools.filter((s) => ctx.world.teams[s.id] && (s.name.toLowerCase().includes(q) || s.abbr.toLowerCase() === q)).slice(0, 6) : []; return `<input id="${id}" placeholder="Search any school" value="${esc(q || '')}" autocomplete="off"><div class="school-results">${hits.map((s) => `<button ${attr}="${s.id}"><span>${esc(s.name)}</span><span class="muted">${s.tier} · ${s.state}</span></button>`).join('')}</div>`; };
+    const need = (n) => Math.max(0, 5 - n);
+    const ready = sel.length >= 5 && (!vs || sel2.length >= 5);
+    const t2 = ctx.world.teams[sid2];
+    const playLabel = ready ? (vs ? `Play ${esc(t.school.name)} Legends vs ${esc(t2.school.name)} Legends` : `Play your team vs ${esc(t.school.name)} Legends (${sel.length})`)
+      : need(sel.length) ? `Pick ${need(sel.length)} more ${esc(t.school.abbr)} legend${need(sel.length) === 1 ? '' : 's'}` : `Pick ${need(sel2.length)} more ${esc(t2.school.abbr)} legend${need(sel2.length) === 1 ? '' : 's'}`;
     body = `${segHtml('hm', HIMODES, 'hof', 'data-himode')}
       <div class="panel"><div class="kick">Pick a program</div>
-        <input id="hofQ" placeholder="Search any school" value="${esc(ui.hofQ || '')}" autocomplete="off">
-        <div class="school-results">${hits.map((s) => `<button data-hofsid="${s.id}"><span>${esc(s.name)}</span><span class="muted">${s.tier} · ${s.state}</span></button>`).join('')}</div>
-        ${sid !== ctx.state.schoolId ? `<button class="btn ghost" data-hofsid="${ctx.state.schoolId}" style="margin-top:6px">Back to ${esc(ctx.school.name)}</button>` : ''}</div>
-      <div class="panel"><div class="kick">Hall of Fame · ${esc(t.school.name)}</div>${H.length ? `<table class="stand aw hof"><tr><th>#</th><th>Player</th><th class="n">Legacy</th><th class="n"></th></tr>${rows}</table>${H.length > 10 ? `<button class="btn ghost wide" data-hofall style="margin-top:6px">${ui.hofAll ? 'Show top 10' : `Show all ${H.length}`}</button>` : ''}` : '<div class="note">No legends yet. They show up once players log games here.</div>'}
-        <div class="note">Legacy = production at this school plus awards. Tap + on 5 to 10 legends to build a lineup. Players who left before v1.09 kept their stats and awards but not their ratings, so they can't play.</div>
-        <button class="btn primary wide" data-hofplay ${sel.length >= 5 ? '' : 'disabled'}>${sel.length >= 5 ? `Play your team vs ${esc(t.school.name)} Legends (${sel.length})` : `Pick ${5 - sel.length} more legend${5 - sel.length === 1 ? '' : 's'} to play`}</button>
+        ${search('hofQ', ui.hofQ, 'data-hofsid')}
+        ${sid !== me ? `<button class="btn ghost" data-hofsid="${me}" style="margin-top:6px">Back to ${esc(ctx.school.name)}</button>` : ''}</div>
+      <div class="panel"><div class="kick">Hall of Fame · ${esc(t.school.name)}</div>${H.length ? `${table(H, sid, sel, 'data-hofpick', ui.hofAll)}${H.length > 10 ? `<button class="btn ghost wide" data-hofall style="margin-top:6px">${ui.hofAll ? 'Show top 10' : `Show all ${H.length}`}</button>` : ''}` : '<div class="note">No legends yet. Players get in once they are drafted.</div>'}
+        <div class="note">Drafted players only. Legacy = awards (x3) + draft spot (#1 pick +150, lottery +100, 1st round +60, 2nd round +30) + a little production. Tap a name for his card.</div></div>
+      <div class="panel"><div class="kick">Legends game</div>
+        ${segHtml('hvs', [['mine', 'My team vs legends'], ['legends', 'Legends vs legends']], vs ? 'legends' : 'mine', 'data-hofvs')}
+        <div class="note">Tap + on 5 to 10 ${esc(t.school.name)} legends above${vs ? ', then 5 to 10 opponents below' : ''}. You coach ${vs ? `the ${esc(t.school.name)} legends` : 'your team'}: tactics and late-game calls, same as a real game.</div>
+        ${vs ? `<div class="sec">Opponent legends</div>${search('hofQ2', ui.hofQ2, 'data-hofsid2')}<div class="kick" style="margin-top:8px">${esc(t2.school.name)}</div>${H2.some((x) => x.playable) ? table(H2.filter((x) => x.playable), sid2, sel2, 'data-hofpick2', true) : '<div class="note">No legends with ratings here yet.</div>'}` : ''}
+        <button class="btn primary wide" data-hofplay ${ready ? '' : 'disabled'} style="margin-top:8px">${playLabel}</button>
         <div class="note">Exhibition only: no record, stats or ratings change.</div></div>
       <div class="panel"><div class="kick">NBA draft picks · ${esc(t.school.name)}</div>${picks.length ? `<table class="stand"><tr><th>Draft</th><th class="n">Pick</th><th>Player</th><th>NBA team</th></tr>${picks.map(([y, pk, n, pos, team]) => `<tr><td>${y}</td><td class="n">#${pk}${pk <= 30 ? '' : ' <span class="muted">(2nd)</span>'}</td><td>${esc(n)} <span class="muted">${pos}</span></td><td class="muted">${esc(team)}</td></tr>`).join('')}</table>` : '<div class="note">No picks on record.</div>'}
-        ${sid !== ctx.state.schoolId ? '<div class="note">Other schools\' picks are recorded from v1.09 on.</div>' : ''}</div>`;
+        ${sid !== me ? '<div class="note">Other schools\' picks are recorded from v1.09 on.</div>' : ''}</div>`;
   } else if (v === 'history' && ui.hiMode === 'records') {
     const R = C.programRecords(ctx);
     const who = (x) => (findPlayer(x.pid) ? pname(x.pid, esc(x.name)) : esc(x.name));
@@ -1493,6 +1518,24 @@ function findPlayer(pid) {
   for (const [sid, t] of Object.entries(ctx.world.teams)) { const p = t.roster.find((x) => x.id === pid); if (p) return { p, sid, school: t.school }; }
   return null;
 }
+// A Hall of Famer's card: face, OVR, ratings, college averages, awards, draft spot.
+function sheetLegend() {
+  const { sid, pid } = ui.legend || {};
+  const x = C.hallOfFame(ctx, sid).find((e) => e.pid === pid);
+  if (!x) return '<div class="note">Not in the Hall anymore.</div>';
+  const p = C.hofPlayer(ctx, sid, pid), s = ctx.world.teams[sid].school;
+  const pg = (v) => (x.GP ? (v / x.GP).toFixed(1) : '-');
+  const tier = x.ovr ? tierOf(x.ovr) : '';
+  const yrs = x.y1 == null ? '' : `${x.y1}-${String((x.y2 ?? x.y1) + 1).slice(2)}`;
+  const skills = x.ratings ? `<div class="sec">Ratings · his last season on file</div>${SKILLS.map((k) => rateRow(k, [x.ratings.skills[k].cur, x.ratings.skills[k].cur])).join('')}${PHYS.map((k) => rateRow(k, [x.ratings.phys[k].cur, x.ratings.phys[k].cur], 'phys')).join('')}` : '<div class="note">No ratings on file: he left before ratings were saved, so he can\'t play in legends games.</div>';
+  return `<div class="phead ${tier}"><div class="face-box">${faceSvg(p, { jersey: s.color || teamColor() })}</div><div><h2>${esc(x.name)}</h2>
+    <div class="muted">${x.pos} · ${fmtHeight(p.ht)} · ${esc(s.name)} ${yrs}</div>
+    <div style="margin-top:6px">${x.ovr ? `OVR ${ovc(x.ovr)}` : ''} ${x.pick ? `<span class="tag">#${x.pick} pick, ${x.draftYear} · ${esc(x.nbaTeam)}</span>` : ''}</div></div></div>
+    <div class="sec">College averages</div>
+    <table class="stand"><tr><th>GP</th><th>PPG</th><th>RPG</th><th>APG</th><th>Legacy</th></tr><tr><td>${x.GP || '-'}</td><td>${pg(x.PTS)}</td><td>${pg(x.REB)}</td><td>${pg(x.AST)}</td><td><b>${x.legacy}</b></td></tr></table>
+    ${x.awards.length ? `<div class="sec">Awards</div><table class="stand">${x.awards.map((a) => `<tr><td>${esc(a.award)}</td><td class="n muted">${a.year}-${String(a.year + 1).slice(2)}</td></tr>`).join('')}</table>` : ''}
+    ${skills}`;
+}
 function sheetPlayer() {
   const hit = findPlayer(ui.player);
   if (!hit) return '<div class="note">Player not found.</div>';
@@ -1651,7 +1694,7 @@ function tickLive() {
 function addFeed(evs) {
   const gm = live.gm;
   const abbr = { home: gm.sides.home.team.school.abbr, away: gm.sides.away.team.school.abbr };
-  const html = evs.map((e) => `<div class="ev ${e.type} ${e.team === gm.userSide && !gm.exhibition ? 'me' : ''}"><span class="c">${Math.floor(e.clock / 60)}:${String(e.clock % 60).padStart(2, '0')}<span class="tm">${esc(abbr[e.team] || '')}</span></span>${e.pid ? liveFace(e.team, e.pid, 30) : '<span></span>'}<span class="x">${esc(e.text)}${e.note ? ` <b class="nt">${esc(e.note)}</b>` : ''}</span></div>`).reverse().join('');
+  const html = evs.map((e) => `<div class="ev ${e.type} ${e.team === gm.userSide && (!gm.exhibition || gm.coachable) ? 'me' : ''}"><span class="c">${Math.floor(e.clock / 60)}:${String(e.clock % 60).padStart(2, '0')}<span class="tm">${esc(abbr[e.team] || '')}</span></span>${e.pid ? liveFace(e.team, e.pid, 30) : '<span></span>'}<span class="x">${esc(e.text)}${e.note ? ` <b class="nt">${esc(e.note)}</b>` : ''}</span></div>`).reverse().join('');
   $('feed').insertAdjacentHTML('afterbegin', html);
   const feed = $('feed');
   while (feed.children.length > 250) feed.lastChild.remove();
@@ -1740,7 +1783,7 @@ function renderLive() {
   const gm = live.gm;
   const tac = gm.sides[gm.userSide].tactics;
   renderScore();
-  const views = [['pbp', 'Play-by-play'], ['box', 'Box score'], ['shots', 'Shots']].concat(live.done || gm.exhibition ? [] : [['coach', 'Coach']]);
+  const views = [['pbp', 'Play-by-play'], ['box', 'Box score'], ['shots', 'Shots']].concat(live.done || (gm.exhibition && !gm.coachable) ? [] : [['coach', 'Coach']]);
   if (live.done && live.view === 'coach') live.view = 'box';
   $('liveCtrl').innerHTML = `${live.done ? '' : segHtml('speed', [[0, 'Pause'], [1, '1x'], [2, '2x'], [4, '4x'], [16, 'Fast']], live.speed, 'data-speed')}${segHtml('lv', views, live.view, 'data-lview')}`;
   $('lcoach').innerHTML = live.done ? '' : `<div class="sec">Tempo</div>${segHtml('tempo', TEMPO, tac.tempo, 'data-ltac')}<div class="sec">Defense</div>${segHtml('defense', DEF, tac.defense, 'data-ltac')}<div class="sec">Offense focus</div>${segHtml('focus', FOCUS, tac.focus, 'data-ltac')}<div class="note">Changes take effect on the next possession.</div>`;

@@ -1271,13 +1271,16 @@ export function programRecords(ctx) {
 // ---------- Hall of Fame: every program's best players ever, its draft picks, and a legends game ----------
 // Each program keeps its top HOF_KEEP departed players with a ratings snapshot from his last season, so the legends
 // can play again. Players who left before this existed have stats and awards only (no ratings to play with).
-const HOF_KEEP = 8, HOF_KEEP_MINE = 40; // your own program keeps a deeper Hall (Preston, 2026-11-30)
+const HOF_KEEP = 15, HOF_KEEP_MINE = 40; // your own program keeps a deeper Hall (Preston, 2026-11-30)
 const hofKeep = (ctx, sid) => (sid === ctx.state.schoolId ? HOF_KEEP_MINE : HOF_KEEP);
 const HOF_SK = ['LAY', 'DNK', 'INS', 'MID', 'TPT', 'FTS', 'DRB', 'PAS', 'ORE', 'DRE', 'STL', 'BLK'], HOF_PH = ['STR', 'SPD', 'STM'];
 const packRatings = (p) => [...HOF_SK.map((k) => p.skills[k].cur), ...HOF_PH.map((k) => p.phys[k].cur)].map((v) => Math.max(0, Math.round(v)).toString(36).padStart(2, '0')).join('');
 const unpackRatings = (str) => { const v = str.match(/../g).map((x) => parseInt(x, 36)); return { skills: Object.fromEntries(HOF_SK.map((k, i) => [k, { cur: v[i], cap: v[i] }])), phys: Object.fromEntries(HOF_PH.map((k, i) => [k, { cur: v[12 + i], cap: v[12 + i] }])) }; };
 function awardIndex(ctx) {
+  const H = ctx.state.history || [], last = H.at(-1), key = `${H.length}:${last?.awards?.length}:${last?.mmAw?.length}`;
+  if (ctx._awIdx?.key === key) return ctx._awIdx.idx;
   const idx = {};
+  ctx._awIdx = { key, idx };
   for (const h of ctx.state.history || []) for (const a of [...(h.awards || []), ...(h.mmAw || [])]) {
     if (!a.pid || !a.sid) continue;
     const m = LEGACY_AWARDS.find(([hit]) => hit(a));
@@ -1297,8 +1300,35 @@ function legacyAt(ctx, pid, sid, aw) {
   const ys = rows.map((r) => r[0]);
   return { legacy: Math.round(prod + awards.reduce((a, x) => a + x.pts, 0)), y1: ys.length ? Math.min(...ys) : null, y2: ys.length ? Math.max(...ys) : null, GP: t[1], PTS: t[3], REB: t[4], AST: t[5], awards };
 }
+// Hall of Fame legacy (Preston, v1.24): awards and draft spot first, raw stats a distant third. Drafted players only.
+const draftBonus = (pick) => (!pick ? 0 : pick === 1 ? 150 : pick <= 14 ? 100 : pick <= 30 ? 60 : 30);
+const awardPtsOf = (aw, sid, pid) => (aw[sid]?.[pid] || []).reduce((a, x) => a + x.pts, 0);
+const hofScore = (PTS, REB, AST, awardPts, pick) => Math.round((PTS + 1.2 * REB + 1.5 * AST) / 48 + 3 * awardPts + draftBonus(pick));
+// Every recorded NBA pick by program and name: { sid: { name: [pick, draftYear, nbaTeam] } }, plus which seasons have
+// full draft records (others' picks are only known from v1.09 on; yours go back further).
+function draftIndex(ctx) {
+  const st = ctx.state, key = `${st.history?.length}:${st.nba?.length || 0}:${st.year}`;
+  if (ctx._draftIdx?.key === key) return ctx._draftIdx;
+  const by = {}, known = new Set(), mineKnown = new Set();
+  const add = (sid, name, pick, y, team) => { const m = (by[sid] ||= {}); if (!m[name] || pick < m[name][0]) m[name] = [pick, y, team]; };
+  for (const h of st.history || []) {
+    if (h.picks) { known.add(h.year); for (const [pick, name, , s, team] of h.picks) add(s, name, pick, h.year + 1, team); }
+    else if (h.year === st.year && st.nba) { known.add(h.year); for (const x of st.nba) add(x.sid, x.name, x.pick, h.year + 1, x.team); }
+    if (h.nba) { mineKnown.add(h.year); for (const v of h.nba) { const m = v.match(/^#(\d+) (.+) \((.+)\)$/); if (m) add(st.schoolId, m[2], Number(m[1]), h.year + 1, m[3]); } }
+  }
+  return (ctx._draftIdx = { key, by, known, mineKnown });
+}
+const draftOf = (ctx, sid, name) => draftIndex(ctx).by[sid]?.[name] || null;
+// Known undrafted: his last season has draft records for this program (so not being in them means he went undrafted).
+function knownUndrafted(ctx, sid, e) {
+  if (draftOf(ctx, sid, e[1])) return false;
+  const D = draftIndex(ctx), y = e[7];
+  return y != null && (D.known.has(y) || (sid === ctx.state.schoolId && (D.mineKnown.has(y) || (ctx.state.history || []).some((h) => h.year === y))));
+}
 function hofAdd(ctx, sid, e) {
   const st = ctx.state;
+  if (knownUndrafted(ctx, sid, e)) return;
+  e[5] = hofScore(e[9] || 0, e[10] || 0, e[11] || 0, awardPtsOf(awardIndex(ctx), sid, e[0]), draftOf(ctx, sid, e[1])?.[0]);
   const list = ((st.hof ||= {})[sid] ||= []).filter((x) => x[0] !== e[0]);
   list.push(e);
   list.sort((a, b) => b[5] - a[5]);
@@ -1307,8 +1337,6 @@ function hofAdd(ctx, sid, e) {
 function induct(ctx, sid, p, aw) {
   const L = legacyAt(ctx, p.id, sid, aw);
   if (!L.GP && !L.awards.length) return;
-  const list = ctx.state.hof?.[sid] || [];
-  if (list.length >= hofKeep(ctx, sid) && L.legacy <= list.at(-1)[5]) return;
   hofAdd(ctx, sid, [p.id, fullName(p), p.pos, p.ht, p.appearance?.seed ?? 0, L.legacy, L.y1, L.y2, L.GP, L.PTS, L.REB, L.AST, packRatings(p)]);
 }
 // Once per save: seed the Hall from what survives of the past (award winners everywhere, your own alumni's careers).
@@ -1342,17 +1370,33 @@ function hofAlumni(ctx, aw, live) {
 export function hallOfFame(ctx, sid) {
   hofBackfill(ctx);
   const aw = awardIndex(ctx);
-  if (ctx.state.hofV !== 2) {
+  if (ctx.state.hofV !== 2 && ctx.state.hofV !== 3) {
     const live = new Set(); for (const t of Object.values(ctx.world.teams)) for (const p of t.roster) live.add(p.id);
     hofAlumni(ctx, aw, live); ctx.state.hofV = 2;
   }
-  const t = ctx.world.teams[sid];
-  const out = (ctx.state.hof[sid] || []).map(([pid, name, pos, ht, face, legacy, y1, y2, GP, PTS, REB, AST, rt]) => ({ pid, name, pos, ht, face, legacy, y1, y2, GP, PTS, REB, AST, playable: !!rt, active: false, awards: aw[sid]?.[pid] || [] }));
-  for (const p of t?.roster || []) {
-    const L = legacyAt(ctx, p.id, sid, aw);
-    if (L.GP || L.awards.length) out.push({ pid: p.id, name: fullName(p), pos: p.pos, ht: p.ht, legacy: L.legacy, y1: L.y1, y2: L.y2, GP: L.GP, PTS: L.PTS, REB: L.REB, AST: L.AST, playable: sid !== ctx.state.schoolId, active: true, awards: L.awards });
-  }
-  return out.sort((a, b) => b.legacy - a.legacy);
+  hofMigrate3(ctx);
+  return (ctx.state.hof[sid] || []).map((e) => hofEntry(ctx, sid, e, aw)).sort((a, b) => b.legacy - a.legacy);
+}
+function hofEntry(ctx, sid, e, aw) {
+  const [pid, name, pos, ht, face, legacy, y1, y2, GP, PTS, REB, AST, rt] = e;
+  const d = draftOf(ctx, sid, name);
+  const r = rt ? unpackRatings(rt) : null;
+  return { pid, name, pos, ht, face, legacy, y1, y2, GP, PTS, REB, AST, playable: !!rt, active: false, awards: aw[sid]?.[pid] || [], pick: d?.[0] || null, draftYear: d?.[1] || null, nbaTeam: d?.[2] || '', ovr: r ? ovr({ pos, ...r }) : null, ratings: r };
+}
+// v1.24, once per save: rescore every Hall with the new formula and delete players known to have gone undrafted.
+function hofMigrate3(ctx) {
+  const st = ctx.state;
+  if (st.hofV === 3 || !st.hof) return;
+  for (const [sid, list] of Object.entries(st.hof)) { st.hof[sid] = []; for (const e of list) hofAdd(ctx, sid, e); if (!st.hof[sid].length) delete st.hof[sid]; }
+  st.hofV = 3;
+}
+// One legend as a player object (face, ratings) for his card and for legends games.
+export function hofPlayer(ctx, sid, pid) {
+  const e = (ctx.state.hof?.[sid] || []).find((x) => x[0] === pid);
+  if (!e) return null;
+  const sp = e[1].indexOf(' ');
+  const r = e[12] ? unpackRatings(e[12]) : { skills: {}, phys: {} };
+  return { id: `hof-${pid}`, fn: e[1].slice(0, sp), ln: e[1].slice(sp + 1), pos: e[2], ht: e[3] || 78, wt: 210, cls: 'SR', num: 0, appearance: { seed: e[4], v: 0 }, ...r };
 }
 // Every NBA pick a program produced, newest first: [draftYear, pick, name, pos, nbaTeam].
 export function teamDraftPicks(ctx, sid) {
@@ -1364,25 +1408,25 @@ export function teamDraftPicks(ctx, sid) {
   }
   return out.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
 }
-// Legends game: your current team against 5-10 Hall of Famers you picked from any program. Counts for nothing.
-export function legendsGame(ctx, sid, pids) {
+// Legends game: your current team, or one program's legends, against 5-10 legends you picked. Counts for nothing.
+function legendsSide(ctx, sid, pids) {
   const hof = hallOfFame(ctx, sid);
-  const pick = pids.map((id) => hof.find((x) => x.pid === id)).filter((x) => x && x.playable);
-  if (pick.length < 5) return null;
-  const t = ctx.world.teams[sid];
-  const live = Object.fromEntries((t?.roster || []).map((p) => [p.id, p]));
-  const store = Object.fromEntries((ctx.state.hof[sid] || []).map((e) => [e[0], e]));
-  const roster = pick.map((x) => {
-    if (live[x.pid]) return { ...live[x.pid], id: `hof-${x.pid}` };
-    const e = store[x.pid], sp = x.name.indexOf(' ');
-    return { id: `hof-${x.pid}`, fn: x.name.slice(0, sp), ln: x.name.slice(sp + 1), pos: x.pos, ht: e[3] || 78, wt: 210, cls: 'SR', num: 0, appearance: { seed: e[4], v: 0 }, ...unpackRatings(e[12]) };
-  });
-  const s = t.school;
-  const home = { ...ctx.world.teams[ctx.state.schoolId], tactics: { ...ctx.state.tactics } };
-  const away = { school: { id: `hof-${sid}`, name: `${s.name} Legends`, abbr: `${s.abbr}*`, color: s.color || '#7a5c00' }, roster, tactics: { depth: Math.min(10, Math.max(7, roster.length)) } };
+  const roster = pids.filter((id) => hof.some((x) => x.pid === id && x.playable)).map((id) => hofPlayer(ctx, sid, id));
+  if (roster.length < 5) return null;
+  const s = ctx.world.teams[sid]?.school || ctx.schools[sid];
+  return { school: { id: `hof-${sid}`, name: `${s.name} Legends`, abbr: `${s.abbr}*`, color: s.color || '#7a5c00' }, roster, tactics: { depth: Math.min(10, Math.max(7, roster.length)) } };
+}
+export function legendsGame(ctx, sid, pids, opp = null) {
+  // legends vs legends: you coach the program you're browsing (home); otherwise you coach your current team
+  const picked = legendsSide(ctx, sid, pids);
+  if (!picked) return null;
+  let home, away;
+  if (opp) { home = picked; away = legendsSide(ctx, opp.sid, opp.pids); if (!away) return null; if (opp.sid === sid) away.school = { ...away.school, id: `hof2-${sid}`, name: `${away.school.name} II` }; }
+  else { home = { ...ctx.world.teams[ctx.state.schoolId], tactics: { ...ctx.state.tactics } }; away = picked; }
   const gm = new Game(home, away, { seed: `${ctx.state.seed}:legends:${Date.now()}`, neutral: true });
   gm.userSide = 'home';
   gm.exhibition = true;
+  gm.coachable = true; // full coaching and late-game calls, unlike the McDonald's game
   return gm;
 }
 
