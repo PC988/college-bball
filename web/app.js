@@ -81,14 +81,16 @@ const store = {
     let ok = false;
     try { localStorage.setItem(SAVE_KEY, v); localStorage.setItem(SAVE_KEY + ':t', String(t)); ok = true; } catch { /* too big or blocked: IndexedDB carries it */ }
     const warn = () => toast('Could not save on this device. Open the Menu and use Save to Dropbox / Files now.', 'bad');
-    if (window.indexedDB) IDB.put(SAVE_KEY, { v, t }).catch(() => { if (!ok) warn(); });
-    else if (!ok) warn();
+    // resolves true once at least one copy is written (the Save now button reports it)
+    if (window.indexedDB) return IDB.put(SAVE_KEY, { v, t }).then(() => true, () => { if (!ok) warn(); return ok; });
+    if (!ok) warn();
+    return Promise.resolve(ok);
   },
   remove() { try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_KEY + ':t'); } catch { /* ignore */ } if (window.indexedDB) return IDB.del(SAVE_KEY).catch(() => {}); return Promise.resolve(); },
 };
 const save = () => store.set(C.serializeCampaign(ctx));
-// after every game: save, and say so
-const saveGame = () => { save(); toast('Game saved ✓', 'ok'); };
+// after every game: save quietly (Preston, v1.26: no popup). A failed save still shows its warning.
+const saveGame = () => save();
 // ---------- save backup: export to a file, import from one ----------
 async function exportText(text, name) {
   // Shared as plain text (.txt): iPhone/Android share sheets refuse .json files, which hid Dropbox and Files.
@@ -797,7 +799,8 @@ function sheetSignings() {
 function sheetMenu() {
   return `<h2>Menu</h2><div class="note">Scout: ${esc(ctx.state.scout.name)} · accuracy ${ctx.state.scout.accuracy}, efficiency ${ctx.state.scout.efficiency}, charisma ${ctx.state.scout.charisma}, speed ${ctx.state.scout.speed}</div>
     <div class="note">Your game saves automatically on this device. Updates to the game never delete it. Export a copy now and then as a backup, or to move your career to another device.</div>
-    <div class="two"><button class="btn" data-export>Save to Dropbox / Files</button><button class="btn" data-import>Import save</button></div>
+    <button class="btn primary wide" data-savenow>Save now</button>
+    <div class="two" style="margin-top:8px"><button class="btn" data-export>Save to Dropbox / Files</button><button class="btn" data-import>Import save</button></div>
     <div class="note">Export opens your phone's share sheet: pick Dropbox, or Save to Files. Import takes the file back from Files or Dropbox.</div>
     <div class="linkrow"><input id="menuLink" type="url" placeholder="Or paste a Dropbox link to a save" autocomplete="off"><button class="btn" data-importlink>Import</button></div>
     <button class="btn wide" data-new2>Start a new game</button>
@@ -815,6 +818,7 @@ function bindSheet(body) {
   on('[data-end]', (b) => doEndDay(b.dataset.end));
   on('[data-close]', () => closeSheet());
   on('[data-export]', () => exportSave());
+  on('[data-savenow]', () => save().then((ok) => { if (ok) toast('Saved ✓', 'ok'); }));
   on('[data-import]', () => $('importFile').click());
   on('[data-importlink]', () => importFromLink($('menuLink').value));
   on('[data-f]', (b) => { ui.board[b.dataset.f] = b.dataset.v; renderSheet(); });
