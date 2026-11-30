@@ -1609,8 +1609,13 @@ function careerTable(pid) {
 // Any player name anywhere: tap to open his card.
 const pname = (pid, label) => `<button class="pname" data-pcard="${pid}">${label}</button>`;
 function openPlayerCard(pid) {
-  ui.player = pid;
   document.body.classList.toggle('sheet-over-live', !$('live').classList.contains('hidden'));
+  // legends in a legends game carry 'hof-<pid>': open their Hall of Fame card instead
+  if (String(pid).startsWith('hof-')) {
+    const id = pid.slice(4), sid = Object.keys(ctx.state.hof || {}).find((k) => ctx.state.hof[k].some((e) => e[0] === id));
+    if (sid) { ui.legend = { sid, pid: id }; openSheet('legend', 'full'); return; }
+  }
+  ui.player = pid;
   openSheet('player', 'full');
 }
 
