@@ -60,12 +60,35 @@ const view = { cx: 480, cy: 300, k: 1 }; // map camera: center + zoom (1 = whole
 const pins = {}; // rid -> [x, y]
 
 // ---------- storage (may be blocked in sandboxed frames) ----------
+// Saves live in two places: localStorage (as before) and IndexedDB (v1.21). Safari caps localStorage near 5 MB and
+// long careers grow past 2.5 MB, so a write could fail silently. IndexedDB has room; on load the newer copy wins.
+const IDB = {
+  p: null,
+  db() { return (this.p ||= new Promise((res, rej) => { const r = indexedDB.open('cbbm', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  async get(k) { const db = await this.db(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+  async put(k, v) { const db = await this.db(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); },
+  async del(k) { const db = await this.db(); return new Promise((res) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => res(); t.onerror = () => res(); }); },
+};
 const store = {
-  get() { try { return localStorage.getItem(SAVE_KEY); } catch { return null; } },
-  set(v) { try { localStorage.setItem(SAVE_KEY, v); } catch { /* no persistence */ } },
-  remove() { try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ } },
+  async load() {
+    let ls = null, lt = 0, rec = null;
+    try { ls = localStorage.getItem(SAVE_KEY); lt = Number(localStorage.getItem(SAVE_KEY + ':t')) || 0; } catch { /* ignore */ }
+    try { if (window.indexedDB) rec = await IDB.get(SAVE_KEY); } catch { /* ignore */ }
+    return rec && rec.v && (!ls || rec.t >= lt) ? rec.v : ls;
+  },
+  set(v) {
+    const t = Date.now();
+    let ok = false;
+    try { localStorage.setItem(SAVE_KEY, v); localStorage.setItem(SAVE_KEY + ':t', String(t)); ok = true; } catch { /* too big or blocked: IndexedDB carries it */ }
+    const warn = () => toast('Could not save on this device. Open the Menu and use Save to Dropbox / Files now.', 'bad');
+    if (window.indexedDB) IDB.put(SAVE_KEY, { v, t }).catch(() => { if (!ok) warn(); });
+    else if (!ok) warn();
+  },
+  remove() { try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_KEY + ':t'); } catch { /* ignore */ } if (window.indexedDB) return IDB.del(SAVE_KEY).catch(() => {}); return Promise.resolve(); },
 };
 const save = () => store.set(C.serializeCampaign(ctx));
+// after every game: save, and say so
+const saveGame = () => { save(); toast('Game saved ✓', 'ok'); };
 // ---------- save backup: export to a file, import from one ----------
 async function exportText(text, name) {
   // Shared as plain text (.txt): iPhone/Android share sheets refuse .json files, which hid Dropbox and Files.
@@ -151,7 +174,7 @@ function startScreen() {
     $('startBtn').textContent = 'Building the world...';
     setTimeout(() => { ctx = C.createCampaign({ seed, schoolId: school.id, scout }); save(); enterGame(); }, 30);
   };
-  const saved = store.get();
+  store.load().then((saved) => {
   if (saved) {
     $('continueBtn').classList.remove('hidden');
     $('continueBtn').onclick = () => { $('continueBtn').textContent = 'Loading...'; setTimeout(() => {
@@ -162,6 +185,7 @@ function startScreen() {
   }
   let auto = false; try { auto = sessionStorage.getItem('cbbm-autocontinue') === '1'; sessionStorage.removeItem('cbbm-autocontinue'); } catch { /* ignore */ }
   if (saved && auto) $('continueBtn').click();
+  });
   $('importBtn').onclick = () => $('importFile').click();
   $('importFile').onchange = () => importSave($('importFile').files[0]);
   $('linkBtn').onclick = () => importFromLink($('linkIn').value);
@@ -200,6 +224,8 @@ function enterGame() {
   // rotating can leave iOS scrolled or mid-resize: reset a few times as the layout settles, then redraw the map
   const settle = () => { for (const t of [60, 250, 600]) setTimeout(() => { unshift(); if (ui.tab === 'recruit') applyView(); }, t); };
   window.addEventListener('orientationchange', settle);
+  // leaving the app (home button, app switcher): save on the way out
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && ctx) save(); });
   window.addEventListener('resize', settle);
   screen.orientation?.lock?.('portrait').catch(() => {});
   // tap feedback that survives re-renders long enough to see
@@ -792,7 +818,7 @@ function bindSheet(body) {
   on('[data-import]', () => $('importFile').click());
   on('[data-importlink]', () => importFromLink($('menuLink').value));
   on('[data-f]', (b) => { ui.board[b.dataset.f] = b.dataset.v; renderSheet(); });
-  on('[data-new]', () => { store.remove(); location.reload(); });
+  on('[data-new]', () => { store.remove().then(() => location.reload()); });
   on('[data-advance]', () => openPreOff());
   on('[data-advgo]', () => advance());
   on('[data-tend]', (b) => {
@@ -826,7 +852,7 @@ function bindSheet(body) {
   on('[data-bshot-half]', (b) => { (ui.boxShot ||= {}).half = b.dataset.v; renderSheet(); });
   body.querySelectorAll('[data-bshot-who]').forEach((el) => (el.onchange = () => { (ui.boxShot ||= {}).who = el.value; renderSheet(); }));
   on('[data-goto]', (b) => { closeSheet(); setTab(b.dataset.goto); });
-  on('[data-new2]', (b) => { b.textContent = 'Tap again to delete your save'; b.onclick = () => { store.remove(); location.reload(); }; });
+  on('[data-new2]', (b) => { b.textContent = 'Tap again to delete your save'; b.onclick = () => { store.remove().then(() => location.reload()); }; });
   on('[data-exact]', (b) => { ui.pickExact = false; act(C.scoutExact(ctx, ui.selRecruit, b.dataset.exact)); });
   on('[data-act]', (b) => {
     const a = b.dataset.act;
@@ -915,7 +941,7 @@ function renderToday() {
     <div class="panel"><div class="kick">Day ${st.day} of ${C.DAYS} · Game ${st.day}${g.conf ? ' · Conference' : ''} · ${g.home ? 'Home' : 'Away'}</div>
       <div class="matchup">${g.home ? oppCol : meCol}<div class="vs">${g.home ? 'at' : 'at'}</div>${g.home ? meCol : oppCol}</div>
       <div class="note" style="text-align:center">${esc(opp.school.name)}</div>
-      ${played ? `<div class="final ${res.startsWith('W') ? 'w' : 'l'}">${esc(res)}</div>
+      ${played && res ? `<div class="final ${res.startsWith('W') ? 'w' : 'l'}">${esc(res)}</div>
         <div class="two"><button class="btn" data-lastbox>Box score</button><button class="btn primary" data-endday>End Day</button></div>`
       : `<div class="two" style="margin-top:12px"><button class="btn primary" data-watch>Watch game</button><button class="btn" data-quick>Quick sim</button></div>`}
     </div>
@@ -1005,11 +1031,11 @@ function bindPage(root) {
   const on = (sel, fn) => root.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b)));
   on('[data-tac]', (b) => { const k = b.dataset.tac; C.setTactics(ctx, k === 'depth' ? { depth: Number(b.dataset.v), minutes: null } : { [k]: b.dataset.v }); save(); render(); });
   on('[data-watch]', () => startLive());
-  on('[data-quick]', () => { const gm = C.prepareUserGame(ctx); gm.sim(); C.finishUserGame(ctx, gm); save(); ui.boxGi = gm.gi; ui.boxRes = ctx.lastGame; ui.boxSide = null; ui.boxShot = {}; openSheet('box', 'full'); render(); });
+  on('[data-quick]', () => { const gm = C.prepareUserGame(ctx); gm.sim(); C.finishUserGame(ctx, gm); saveGame(); ui.boxGi = gm.gi; ui.boxRes = ctx.lastGame; ui.boxSide = null; ui.boxShot = {}; openSheet('box', 'full'); render(); });
   on('[data-lastbox]', () => { ui.boxGi = C.todaysGame(ctx).gi; ui.boxRes = null; ui.boxSide = null; ui.boxShot = {}; openSheet('box', 'full'); });
   on('[data-box]', (b) => { ui.boxGi = Number(b.dataset.box); ui.boxRes = null; ui.boxSide = null; ui.boxShot = {}; openSheet('box', 'full'); });
   on('[data-endday]', () => onEndDay());
-  on('[data-mmquick]', () => { const gm = C.prepareMMGame(ctx); gm.sim(); C.finishMMGame(ctx, gm); save(); ui.boxRes = ctx.lastGame; ui.boxSide = null; ui.boxShot = {}; openSheet('box', 'full'); render(); });
+  on('[data-mmquick]', () => { const gm = C.prepareMMGame(ctx); gm.sim(); C.finishMMGame(ctx, gm); saveGame(); ui.boxRes = ctx.lastGame; ui.boxSide = null; ui.boxShot = {}; openSheet('box', 'full'); render(); });
   on('[data-mmround]', () => { const r = ctx.state.mm.round; act(C.simMMRound(ctx)); ui.mmR = null; if (ctx.state.mm.champ || r !== ctx.state.mm.round) openBracket(true); });
   on('[data-mmall]', () => { act(C.simMMAll(ctx)); ui.mmR = 6; openBracket(true); });
   on('[data-mmbox]', (b) => { ui.boxRes = mmBox(ctx, Number(b.dataset.mmbox)); ui.boxSide = null; ui.boxShot = {}; if (ui.boxRes) openSheet('box', 'full'); });
@@ -1744,7 +1770,7 @@ function finishLive() {
   if (live.kind === 'legends') { /* exhibition: nothing recorded */ }
   else if (live.kind === 'mcd') C.finishMcdGame(ctx, live.gm);
   else if (ctx.state.over) C.finishMMGame(ctx, live.gm); else C.finishUserGame(ctx, live.gm);
-  save();
+  if (live.kind === 'legends' || live.kind === 'mcd') save(); else saveGame();
   renderLive();
   render();
 }
