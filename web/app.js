@@ -149,6 +149,7 @@ async function playOnline(code) {
 async function reportOnline(gm) {
   const o = ctx.state.online, res = gm.result();
   const won = res.winner === gm.userSide;
+  if (gm.onlineCode === o?.code) return toast(`${won ? 'You beat' : 'You lost to'} your own posted team. Practice game: no series record.`, won ? 'ok' : 'bad');
   if (!o?.posted) return toast(`${won ? 'You won' : 'You lost'}. Post your team (Menu) so results count toward your series.`, won ? 'ok' : 'bad');
   try {
     const [h] = await api('rpc/report_result', { p_code: o.code, p_secret: o.secret, p_opp: gm.onlineCode, p_won: won });
@@ -158,14 +159,15 @@ async function reportOnline(gm) {
 }
 function sheetOnline() {
   const o = ui.onl ||= {}, me = myOnline();
-  const rows = (o.rows || []).filter((r) => r.code !== me.code && r.code !== ctx.state.onlineL?.code);
+  const rows = o.rows || []; // everyone's posts, yours included (Preston, v1.30)
+  const mineCodes = [me.code, ctx.state.onlineL?.code].filter(Boolean);
   return `<h2>Play friends online</h2>
     <div class="note">Your code: <b>${esc(me.code)}</b>${me.posted ? ` · posted ${new Date(me.posted).toLocaleDateString()}` : ' · not posted yet'}. Posting uploads your roster and your exact coaching settings. Re-post after changes.</div>
     <div class="linkrow"><input id="onlName" placeholder="Name shown to friends (optional)" value="${esc(me.name || '')}" maxlength="30" autocomplete="off"><button class="btn primary" data-onlpost>${me.posted ? 'Re-post' : 'Post my team'}</button></div>
     ${C.myLegendsTeam(ctx) ? `<div class="note" style="margin-top:8px">All-Time team code: <b>${esc(myOnline(true).code)}</b>${ctx.state.onlineL?.posted ? ` · posted ${new Date(ctx.state.onlineL.posted).toLocaleDateString()}` : ''}</div><button class="btn wide" data-onlpostL>${ctx.state.onlineL?.posted ? 'Re-post' : 'Post'} my All-Time team</button>` : '<div class="note" style="margin-top:8px">Build an All-Time team (History > Hall of Fame) to post it here too.</div>'}
     <div class="linkrow" style="margin-top:10px"><input id="onlQ" placeholder="Search a code, school or name" value="${esc(o.q || '')}" autocomplete="off"><button class="btn" data-onlsearch>Search</button></div>
     ${o.loading ? '<div class="note">Loading…</div>' : o.err ? `<div class="note bad">${esc(o.err)}</div>` : ''}
-    ${rows.length ? `<table class="stand">${rows.map((r) => { const sr = seriesVs(r.code); return `<tr><td><b>${esc(r.school)}</b> <span class="muted">${esc(r.code)}</span>
+    ${rows.length ? `<table class="stand">${rows.map((r) => { const sr = seriesVs(r.code); return `<tr${mineCodes.includes(r.code) ? ' class="me"' : ''}><td><b>${esc(r.school)}</b> <span class="muted">${esc(r.code)}</span>${mineCodes.includes(r.code) ? ' <span class="tag">Yours</span>' : ''}
       <div class="muted aw-s">${r.coach ? `${esc(r.coach)} · ` : ''}${r.year || ''} · ${esc(r.record || '')} · team ${r.ovr ? ovc(r.ovr) : '-'}${sr ? ` · <b>you ${sr[0]}-${sr[1]}</b>` : ''}</div></td>
       <td class="n"><button class="btn primary" data-onlplay="${esc(r.code)}">Play</button></td></tr>`; }).join('')}</table>` : !o.loading && !o.err && o.rows ? '<div class="note">No teams found.</div>' : ''}
     <div class="note">Games are exhibitions: no record, stats or ratings change. Wins and losses count toward a head-to-head series that both of you see.</div>`;
