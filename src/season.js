@@ -33,7 +33,7 @@ function cupcake(rng, idx) {
   const name = names[idx % names.length];
   const school = { id: 'nond1-' + idx, name, abbr: name.split(' ').map((w) => w[0]).join('').toUpperCase(), prestige: 1, nonD1: true };
   const roster = ['PG', 'SG', 'SG', 'SF', 'SF', 'PF', 'PF', 'C', 'PG', 'SF', 'PF', 'C'].map((pos, i) =>
-    generatePlayer(rng, { pos, cls: ['FR', 'SO', 'JR', 'SR'][i % 4], potential: rng.int(25, 45) }));
+    generatePlayer(rng, { pos, cls: ['FR', 'SO', 'JR', 'SR'][i % 4], potential: rng.int(25, 45), gen: 1 }));
   return { school, roster, tactics: {} };
 }
 

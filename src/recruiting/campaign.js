@@ -9,7 +9,7 @@ import { Game } from '../engine/game.js';
 import { packPlayer, unpackPlayer } from '../pack.js';
 import { DRILLS, TRAIN_COST, trainPlayer, applyTraining } from '../training.js';
 import { advanceRoster, openScholarships, MAX_ROSTER } from '../roster.js';
-import { ovr, rawOvr, fullName, SKILLS, OVR_SHIFT, useNames } from '../player.js';
+import { ovr, rawOvr, fullName, SKILLS, OVR_SHIFT, useNames, useGen } from '../player.js';
 import { generateRecruitClass, CLASS_SIZE } from './recruits.js';
 import { computeAwards } from '../awards.js';
 import * as T from '../tourney.js';
@@ -135,6 +135,7 @@ function freshSeasonState(base) {
     visits: {}, phonedToday: [], calls: {}, aiTargets: {}, log: [], over: false, userGames: {},
     train: {}, trainedToday: [], teamTrainedToday: false,
     namesFrom: base.namesFrom, // name pool switch (see hydrate); carried across seasons
+    genFrom: base.genFrom, // player generator v2 from this class year on (v1.35); 0 = everything
     careers: base.careers || {}, // pid -> season rows, see recordCareers
     highs: base.highs || {}, // pid -> career single-game highs [PTS, REB, AST, STL, BLK, 3PM]
     alumni: base.alumni || {}, // pid -> 'Name|POS' for everyone who played for you (names outlive the roster)
@@ -147,6 +148,7 @@ function freshSeasonState(base) {
 export function createCampaign({ seed = 2026, schoolId, scout }) {
   const state = freshSeasonState({ seed, schoolId, scout, year: 2026 });
   state.namesFrom = 0; // new careers use the big name pool everywhere
+  state.genFrom = 0; // and the v2 generator (35 archetypes)
   const ctx = hydrate(state);
   state.scoutAt = ctx.school.state;
   setupAI(ctx);
@@ -160,7 +162,11 @@ export function hydrate(state) {
   // class already generated use the old pool. Recruit classes from the season after next (namesFrom) use the new one.
   if (state.namesFrom == null) state.namesFrom = (state.year || 2026) + 2;
   const oldWorld = state.namesFrom !== 0;
+  // Same idea for the v2 generator (v1.35): saves from before it keep their world and current class exactly;
+  // the class generated after next season's rollover is the first with the 35 archetypes.
+  if (state.genFrom == null) state.genFrom = (state.year || 2026) + 2;
   useNames(oldWorld ? 1 : 2);
+  useGen(state.genFrom === 0 ? 2 : 1);
   const world = createWorld(state.seed);
   useNames(2);
   if (state.year) world.year = state.year;
@@ -181,7 +187,9 @@ export function hydrate(state) {
   const season = newSeasonState(world, state.seed);
   const school = world.teams[state.schoolId].school;
   useNames(state.namesFrom && world.year + 1 < state.namesFrom ? 1 : 2);
-  const cls = generateRecruitClass(state.seed, world.year + 1);
+  const clsGen = world.year + 1 >= state.genFrom ? 2 : 1;
+  useGen(clsGen);
+  const cls = generateRecruitClass(state.seed, world.year + 1, clsGen);
   useNames(2); // anything generated from here on (walk-ons, new players) uses the big pool
   const byId = Object.fromEntries(cls.recruits.map((r) => [r.id, r]));
   const schools = Object.fromEntries(SCHOOL_DATA.schools.map((s) => [s.id, world.teams[s.id]?.school || s]));

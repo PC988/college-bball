@@ -2,7 +2,7 @@
 import * as C from '../src/recruiting/campaign.js';
 import { VERSION } from '../src/version.js';
 import { SCHOOL_DATA } from '../src/world.js';
-import { ovr, gradeOf, potGrade, fullName, fmtHeight, SKILLS, PHYS } from '../src/player.js';
+import { ovr, gradeOf, potGrade, fullName, fmtHeight, SKILLS, PHYS, archLabel } from '../src/player.js';
 import { faceSvg } from '../src/face.js';
 import { hsStats, HS_GAMES } from '../src/hsstats.js';
 import { statRows, leaders, computeAwards, LEADER_CATS } from '../src/awards.js';
@@ -808,7 +808,7 @@ function sheetRecruit() {
   const level = (s, i) => (s.mine ? `${Math.round(s.v)} interest` : i === 0 ? 'Leader' : s.v > maxV * 0.75 ? 'Contender' : s.v > maxV * 0.4 ? 'In the mix' : 'Long shot');
   return `<div class="phead"><div class="face-box">${faceSvg(r, { jersey: hsColor(r.hsTeam) })}</div><div><h2>${nmB(r)}</h2>
     <div>${starsHtml(r)} <span class="muted">${rankTxt(r)} · ${r.pos} · ${fmtHeight(r.ht)} ${r.wt} lbs</span></div></div></div>
-    <div class="note">${esc(ctx.hsTeams[r.hsTeam].name)}, ${esc(stName(r.state))} · ${k.seen ? esc(r.archetype.replace(/_/g, ' ')) : 'style unknown until seen in person'}</div>
+    <div class="note">${esc(ctx.hsTeams[r.hsTeam].name)}, ${esc(stName(r.state))} · ${k.seen ? esc(archLabel(r.archetype)) : 'style unknown until seen in person'}</div>
     ${burned && !v.committed ? '<div class="note"><span class="tag lost">Burned: you pulled his offer</span></div>' : ''}
     ${v.committed ? `<div class="note"><span class="tag ${v.committedMine ? 'mine' : 'lost'}">${v.committedMine ? 'Signed with you' : 'Committed to ' + esc(v.committed)}</span></div>` : ''}
     <div class="facts"><div class="fact"><div class="k">OVR</div><div class="v ${e.full ? oc(e.ovr) : ''}">${e.ovr}</div></div><div class="fact"><div class="k">Potential</div><div class="v">${e.pot}</div></div><div class="fact"><div class="k">Interest</div><div class="v">${v.myInterest}</div></div></div>
@@ -1741,7 +1741,7 @@ function sheetPlayer() {
   const known = mine || full || C.potScouted(ctx, p.id);
   const head = `<div class="phead ${mine || full ? tierOf(ovr(p)) : ''}"><div class="face-box">${faceSvg(p, { jersey })}</div><div><h2>${nmB(p)}</h2>
     <div class="muted">${mine ? '' : `${esc(school.name)} · `}#${p.num ?? ''} · ${p.pos} · ${p.cls}</div></div></div>
-    <div class="muted">${fmtHeight(p.ht)} ${p.wt} lbs${mine ? ` · ${esc(p.archetype.replace(/_/g, ' '))}` : ''} · from ${esc(stName(p.home) || p.home)}${p.walkOn ? ' · walk-on' : ''}</div>
+    <div class="muted">${fmtHeight(p.ht)} ${p.wt} lbs${mine ? ` · ${esc(archLabel(p.archetype))}` : ''} · from ${esc(stName(p.home) || p.home)}${p.walkOn ? ' · walk-on' : ''}</div>
     <div class="facts"><div class="fact"><div class="k">OVR</div><div class="v ${mine || full ? oc(ovr(p)) : ''}">${ovr(p)}</div></div><div class="fact"><div class="k">Ceiling</div><div class="v ${known ? oc(ovr(p, 'cap')) : ''}">${known ? ovr(p, 'cap') : '?'}</div></div><div class="fact"><div class="k">Potential</div><div class="v">${known ? p.grade : '?'}</div></div></div>
     <div class="sec">Season averages</div>
     <div class="facts"><div class="fact"><div class="k">PPG</div><div class="v">${per(s?.PTS || 0)}</div></div><div class="fact"><div class="k">RPG</div><div class="v">${per((s?.ORB || 0) + (s?.DRB || 0))}</div></div><div class="fact"><div class="k">APG</div><div class="v">${per(s?.AST || 0)}</div></div></div>

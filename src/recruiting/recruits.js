@@ -1,7 +1,7 @@
 // High school recruit class. True ratings are generated from the seed and stay hidden;
 // the user only ever sees ranges from src/recruiting/scouting.js.
 import { makeRng, jscSort } from '../rng.js';
-import { generatePlayer, ovr } from '../player.js';
+import { generatePlayer, ovr, ARCH_SLOTS } from '../player.js';
 import NAMES from '../../data/names.json' with { type: 'json' };
 
 const HS_FIRST = ['Central', 'North', 'South', 'East', 'West', 'Lincoln', 'Washington', 'Roosevelt', 'Jefferson', 'Kennedy', 'Riverside',
@@ -28,10 +28,11 @@ export function classPotential(q) {
   return 50;
 }
 
-export function generateRecruitClass(seed, year) {
+export function generateRecruitClass(seed, year, gen = 1) {
   const rng = makeRng(`${seed}:recruits:${year}`);
   const states = Object.entries(NAMES.stateWeights);
   const recruits = [];
+  if (gen === 2) return finishClass(rng, diverseClass(rng, states));
   for (let i = 0; i < CLASS_SIZE; i++) {
     const [state] = rng.weighted(states, states.map(([, w]) => w));
     const potential = classPotential(rng.next());
@@ -40,6 +41,33 @@ export function generateRecruitClass(seed, year) {
     p.state = state;
     recruits.push(p);
   }
+  return finishClass(rng, recruits);
+}
+
+// v2 classes (v1.35, Preston: "a good diversity for the top player archetypes"): the best prospects are dealt
+// archetypes from a shuffled deck of all 35 position/archetype slots, so the top ~35 hold every type once and the
+// top 175 hold each type about 5 times. Everyone below that draws by rarity weight.
+const DECK_ROUNDS = 5;
+function diverseClass(rng, states) {
+  const base = [];
+  for (let i = 0; i < CLASS_SIZE; i++) {
+    const [state] = rng.weighted(states, states.map(([, w]) => w));
+    base.push({ state, potential: classPotential(rng.next()), i });
+  }
+  const order = jscSort(base.slice(), (a, b) => b.potential - a.potential || a.i - b.i);
+  for (let r = 0; r < DECK_ROUNDS; r++) {
+    const deck = jscSort(ARCH_SLOTS.map((s, j) => [s, rng.next(), j]), (a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
+    deck.forEach(([pos, archetype], j) => { const b = order[r * ARCH_SLOTS.length + j]; if (b) Object.assign(b, { pos, archetype }); });
+  }
+  return base.map((b) => {
+    const p = generatePlayer(rng, { cls: 'HS', potential: b.potential, pos: b.pos, archetype: b.archetype, gen: 2 });
+    p.home = b.state;
+    p.state = b.state;
+    return p;
+  });
+}
+
+function finishClass(rng, recruits) {
   for (const r of recruits) r.score = r.potential * 0.7 + ovr(r) * 0.3;
   recruits.sort((a, b) => b.score - a.score);
   recruits.forEach((r, i) => {

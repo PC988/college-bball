@@ -71,6 +71,73 @@ const ARCH = {
   },
 };
 
+// ---- Generator v2 (v1.35, Preston): 35 archetypes with rarity weights, more outside shooting ----
+// Worlds rebuild from the seed, so saves keep the generator their players were made with (see useGen / genFrom in
+// campaign.js). v1 above stays exactly as it was. In v2 each archetype's offsets are centred on zero, so big
+// weaknesses no longer lift every other skill (that lift made LAY a top-3 skill for almost every guard).
+let GEN = 1;
+export function useGen(v) { GEN = v; }
+const ARCH_SPREAD2 = 0.85, ARCH_MAX2 = 16;
+const SKILL_BIAS2 = { TPT: -1, MID: 0, LAY: -1, DNK: -1 };
+const A = (w, s, p = {}) => ({ w, s, p });
+const ARCH2 = {
+  PG: {
+    floor_general: A(14, { PAS: 16, DRB: 12, TPT: 4, MID: 4, STL: 4, FTS: 4, LAY: -2, DNK: -14, INS: -14, ORE: -16, DRE: -10, BLK: -18 }, { SPD: 6 }),
+    scoring_guard: A(12, { TPT: 12, MID: 12, DRB: 8, FTS: 8, LAY: 2, PAS: 0, STL: 0, DNK: -12, INS: -14, ORE: -16, DRE: -10, BLK: -18 }, { SPD: 4 }),
+    combo_guard: A(10, { MID: 10, TPT: 10, DRB: 10, PAS: 8, FTS: 6, LAY: 0, STL: 2, DNK: -12, INS: -14, ORE: -16, DRE: -10, BLK: -18 }, { SPD: 4 }),
+    sharpshooter: A(10, { TPT: 18, FTS: 14, MID: 8, DRB: 2, PAS: 2, LAY: -6, STL: -2, DNK: -16, INS: -16, ORE: -16, DRE: -12, BLK: -20 }),
+    defensive_pest: A(8, { STL: 18, DRB: 6, PAS: 6, DRE: 0, TPT: 2, MID: -2, LAY: 0, FTS: 0, DNK: -12, INS: -16, ORE: -12, BLK: -14 }, { SPD: 10, STM: 8 }),
+    crafty_guard: A(7, { DRB: 16, LAY: 8, PAS: 8, MID: 6, FTS: 6, TPT: 2, STL: 0, DNK: -16, INS: -12, ORE: -16, DRE: -12, BLK: -20 }, { SPD: -2 }),
+    three_level: A(6, { LAY: 8, MID: 10, TPT: 10, FTS: 6, DRB: 6, DNK: 0, PAS: -2, STL: -2, INS: -10, ORE: -14, DRE: -10, BLK: -18 }, { SPD: 4 }),
+    slasher: A(5, { LAY: 14, DRB: 10, DNK: 6, FTS: 4, MID: 0, STL: 2, PAS: 2, TPT: -4, INS: -10, ORE: -10, DRE: -10, BLK: -18 }, { SPD: 10, STR: 4 }),
+  },
+  SG: {
+    sharpshooter: A(12, { TPT: 18, FTS: 14, MID: 10, DRB: 0, PAS: -4, LAY: -4, STL: 0, DNK: -12, INS: -14, ORE: -14, DRE: -10, BLK: -18 }),
+    shot_creator: A(12, { MID: 14, DRB: 12, TPT: 8, FTS: 8, LAY: 4, PAS: 2, STL: -2, DNK: -10, INS: -12, ORE: -14, DRE: -10, BLK: -18 }),
+    two_way: A(10, { STL: 14, TPT: 8, DRE: 2, LAY: 2, MID: 2, FTS: 2, DRB: 0, PAS: -2, DNK: -6, INS: -12, ORE: -10, BLK: -8 }, { SPD: 4, STM: 6 }),
+    three_level: A(8, { LAY: 8, MID: 10, TPT: 10, FTS: 6, DRB: 6, DNK: 2, PAS: -4, STL: -2, INS: -10, ORE: -12, DRE: -10, BLK: -16 }, { SPD: 4 }),
+    slasher: A(8, { LAY: 14, DRB: 8, DNK: 8, FTS: 4, MID: 0, STL: 2, PAS: -4, TPT: -4, INS: -8, ORE: -8, DRE: -8, BLK: -16 }, { SPD: 8, STR: 4 }),
+    combo_guard: A(6, { MID: 10, TPT: 10, DRB: 10, PAS: 8, FTS: 6, LAY: 0, STL: 2, DNK: -10, INS: -14, ORE: -14, DRE: -10, BLK: -18 }),
+    mid_range: A(6, { MID: 18, FTS: 10, DRB: 8, TPT: 0, LAY: 2, PAS: 0, STL: 0, DNK: -10, INS: -8, ORE: -14, DRE: -10, BLK: -18 }),
+    high_flyer: A(5, { DNK: 16, LAY: 10, TPT: 2, FTS: 0, DRB: 4, MID: -2, STL: 2, BLK: 0, ORE: -4, DRE: -6, PAS: -6, INS: -8 }, { SPD: 10, STR: 2 }),
+  },
+  SF: {
+    wing_scorer: A(12, { MID: 10, TPT: 10, LAY: 8, DRB: 4, FTS: 6, DNK: 2, PAS: -4, STL: -2, INS: -6, ORE: -8, DRE: -4, BLK: -10 }),
+    three_and_d: A(12, { TPT: 14, STL: 12, DRE: 4, FTS: 4, BLK: 0, LAY: -4, MID: -2, DRB: -8, PAS: -8, DNK: -6, INS: -12, ORE: -10 }, { SPD: 4, STM: 6 }),
+    athletic_wing: A(9, { DNK: 14, LAY: 10, STL: 4, BLK: 2, TPT: 0, MID: -2, FTS: -2, DRB: 0, ORE: 0, DRE: -2, PAS: -8, INS: -8 }, { SPD: 10, STR: 6 }),
+    perimeter_stopper: A(8, { STL: 16, DRE: 8, BLK: 4, TPT: 4, LAY: 0, FTS: 0, MID: -4, DRB: -4, PAS: -2, DNK: -4, INS: -10, ORE: -6 }, { SPD: 6, STM: 8 }),
+    point_forward: A(7, { PAS: 14, DRB: 10, MID: 4, LAY: 4, TPT: 4, FTS: 2, DRE: 2, STL: 0, DNK: -6, INS: -8, ORE: -8, BLK: -12 }),
+    slasher: A(6, { LAY: 14, DNK: 10, DRB: 6, FTS: 4, MID: 0, STL: 2, TPT: -2, PAS: -4, ORE: -4, DRE: -6, INS: -6, BLK: -10 }, { SPD: 8, STR: 4 }),
+    sharpshooter: A(6, { TPT: 18, FTS: 12, MID: 10, DRE: 0, LAY: -4, DRB: -4, PAS: -6, STL: -2, DNK: -8, INS: -10, ORE: -10, BLK: -8 }),
+  },
+  PF: {
+    stretch_four: A(12, { TPT: 14, MID: 10, FTS: 8, DRE: 4, LAY: -2, DNK: -2, INS: -4, ORE: -6, BLK: -4, DRB: -12, PAS: -8, STL: -10 }),
+    post_scorer: A(12, { INS: 16, LAY: 6, DNK: 4, ORE: 4, DRE: 2, MID: 4, FTS: 0, TPT: -14, DRB: -16, PAS: -6, STL: -12, BLK: 0 }, { STR: 10 }),
+    glass_cleaner: A(10, { ORE: 16, DRE: 16, BLK: 6, DNK: 2, INS: 2, LAY: -2, MID: -8, TPT: -16, FTS: -8, DRB: -16, PAS: -10, STL: -8 }, { STR: 8, STM: 6 }),
+    athletic_finisher: A(9, { DNK: 14, LAY: 8, BLK: 6, ORE: 4, DRE: 2, INS: 0, MID: -6, TPT: -10, FTS: -6, DRB: -10, PAS: -10, STL: -4 }, { SPD: 8 }),
+    inside_out: A(7, { INS: 12, TPT: 12, MID: 6, LAY: 4, DRE: 4, FTS: 4, DNK: 0, ORE: -2, BLK: -2, PAS: -8, STL: -10, DRB: -12 }),
+    point_forward: A(4, { PAS: 12, DRB: 6, MID: 6, LAY: 4, DRE: 6, TPT: 2, FTS: 2, INS: 0, DNK: -2, ORE: -2, STL: -4, BLK: -6 }),
+  },
+  C: {
+    rim_protector: A(14, { BLK: 18, DRE: 12, DNK: 6, ORE: 4, INS: 0, LAY: -4, MID: -12, TPT: -20, FTS: -10, DRB: -18, PAS: -10, STL: -8 }, { STR: 6 }),
+    post_scorer: A(12, { INS: 16, LAY: 4, DNK: 4, ORE: 6, DRE: 4, MID: 0, FTS: -2, TPT: -18, DRB: -16, PAS: -6, STL: -12, BLK: 2 }, { STR: 10 }),
+    rim_runner: A(10, { DNK: 18, ORE: 10, LAY: 6, BLK: 6, DRE: 4, INS: 0, FTS: -6, MID: -10, TPT: -20, DRB: -14, PAS: -10, STL: -6 }, { SPD: 10 }),
+    rebounder: A(10, { ORE: 16, DRE: 16, BLK: 6, DNK: 4, INS: 4, LAY: -2, MID: -10, TPT: -20, FTS: -8, DRB: -18, PAS: -10, STL: -8 }, { STR: 10, STM: 4 }),
+    stretch_five: A(6, { TPT: 12, MID: 10, FTS: 6, INS: 4, DRE: 4, BLK: 2, DNK: -2, LAY: -2, ORE: -4, DRB: -14, PAS: -6, STL: -10 }, { STR: -4 }),
+    passing_big: A(5, { PAS: 16, INS: 8, MID: 6, DRE: 6, FTS: 2, LAY: 2, DNK: 0, ORE: 0, BLK: 0, TPT: -6, DRB: -4, STL: -8 }),
+  },
+};
+// centre each archetype on zero and cap the top end, so a strength never runs away to 99 on its own
+for (const pos of Object.keys(ARCH2)) for (const a of Object.values(ARCH2[pos])) {
+  const mean = SKILLS.reduce((t, k) => t + (a.s[k] || 0), 0) / SKILLS.length;
+  a.o = Object.fromEntries(SKILLS.map((k) => [k, Math.min(ARCH_MAX2, ((a.s[k] || 0) - mean) * ARCH_SPREAD2) + (SKILL_BIAS2[k] || 0)]));
+}
+// every (position, archetype) slot, for spreading archetypes across a recruit class
+export const ARCH_SLOTS = Object.entries(ARCH2).flatMap(([pos, as]) => Object.entries(as).map(([k, a]) => [pos, k, a.w]));
+const ARCH_NAMES = { three_and_d: '3-and-D', two_way: '2-way guard', three_level: '3-level scorer', mid_range: 'mid-range specialist',
+  inside_out: 'inside-out scorer', stretch_four: 'stretch 4', stretch_five: 'stretch 5' };
+export const archLabel = (k) => ARCH_NAMES[k] || String(k || '').replace(/_/g, ' ');
+
 // Potential score (1-100) to letter, school grading scale
 export function gradeOf(score) {
   const s = Math.round(score);
@@ -142,9 +209,11 @@ export function newPlayerId(rng) {
 export function generatePlayer(rng, opts = {}) {
   const pos = opts.pos || rng.pick(POSITIONS);
   const cls = opts.cls || rng.pick(CLASSES);
-  const archs = Object.keys(ARCH[pos]);
-  const archetype = opts.archetype || rng.pick(archs);
-  const arch = ARCH[pos][archetype];
+  const gen = opts.gen || GEN, table = gen === 2 ? ARCH2 : ARCH;
+  const archs = Object.keys(table[pos]);
+  const archetype = opts.archetype && table[pos][opts.archetype] ? opts.archetype
+    : gen === 2 ? rng.weighted(archs, archs.map((k) => table[pos][k].w)) : rng.pick(archs);
+  const arch = table[pos][archetype];
   const potential = clamp(Math.round(opts.potential ?? 72 + rng.normal() * 11), 1, 100);
   const peak = peakFromPotential(potential);
 
@@ -156,7 +225,7 @@ export function generatePlayer(rng, opts = {}) {
   // caps: peak + archetype offset + jitter, then shift so OVR(cap) ~= peak
   const skills = {};
   for (const k of SKILLS) {
-    const cap = peak + (arch.s[k] || 0) * ARCH_SPREAD + (SKILL_BIAS[k] || 0) + rng.normal() * 5;
+    const cap = peak + (gen === 2 ? arch.o[k] : (arch.s[k] || 0) * ARCH_SPREAD + (SKILL_BIAS[k] || 0)) + rng.normal() * 5;
     skills[k] = { cur: 0, cap };
   }
   // shift caps so OVR(cap) ~= peak, accounting for the 99 ceiling on single skills
