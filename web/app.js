@@ -107,13 +107,21 @@ function myOnline(legends = false) {
   if (!st[k]) { st[k] = { code: `${pre}${legends ? 'AT' : ''}-${randChars(4)}`, secret: randChars(28, 'abcdefghijkmnpqrstuvwxyz23456789ABCDEFGHJKLMNPQRSTUVWXYZ'), name: '' }; save(); }
   return st[k];
 }
+// One current team and one All-Time team per save (Preston, v1.36). The key comes from the save's private seed and
+// school, so a save that lost its codes still replaces its old posts (the server folds their records into the new one).
+async function saveKey() {
+  const st = ctx.state, buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`cbbm-save:${st.seed}:${st.schoolId}`));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
 async function postTeam(legends = false) {
   const o = myOnline(legends), snap = C.onlineSnapshot(ctx, { legends });
   if (!snap) return toast('Build your All-Time team first (History > Hall of Fame).', 'bad');
   if (legends) o.name = ctx.state.online?.name || '';
   for (let tries = 0; tries < 3; tries++) {
     try {
-      await api('rpc/post_team', { p_code: o.code, p_secret: o.secret, p_school: snap.school, p_abbr: snap.abbr, p_coach: o.name || '', p_year: snap.year, p_record: snap.record, p_ovr: snap.ovr, p_payload: snap.payload });
+      const args = { p_code: o.code, p_secret: o.secret, p_school: snap.school, p_abbr: snap.abbr, p_coach: o.name || '', p_year: snap.year, p_record: snap.record, p_ovr: snap.ovr, p_payload: snap.payload };
+      // older server without the one-per-save rule: post without the save key
+      await api('rpc/post_team', { ...args, p_save: await saveKey(), p_kind: legends ? 'legends' : 'team' }).catch((e) => { if (/function|p_save|schema cache/i.test(e.message)) return api('rpc/post_team', args); throw e; });
       o.posted = Date.now(); save(); return toast(`Posted! Friends can find you with code ${o.code}.`, 'ok');
     } catch (e) {
       if (/code taken/.test(e.message) && !o.posted) { o.code = `${o.code.split('-')[0]}-${randChars(4)}`; continue; }
@@ -716,7 +724,7 @@ function byTeam(list) {
     <div class="list">${rs.map((r) => cardFor(r, { school: true })).join('')}</div>`).join('');
 }
 // OVR color bands (Preston, v1.16): grey <70, blue 70-79, green 80-85, purple 86-89, gold 90-94, red 95+.
-const oc = (v) => { v = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v; return typeof v !== 'number' ? '' : v >= 95 ? 'o-r' : v >= 90 ? 'o-y' : v >= 86 ? 'o-p' : v >= 80 ? 'o-n' : v >= 70 ? 'o-b' : 'o-g'; };
+const oc = (v) => { v = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v; return typeof v !== 'number' ? '' : v >= 99 ? 'o-x' : v >= 95 ? 'o-r' : v >= 90 ? 'o-y' : v >= 86 ? 'o-p' : v >= 80 ? 'o-n' : v >= 70 ? 'o-b' : 'o-g'; };
 const ovc = (v) => `<b class="ovn ${oc(v)}">${v}</b>`; // a colored OVR number, anywhere
 const tierOf = (v) => oc(v).replace('o-', 'tier-');
 function cardFor(r, o) {

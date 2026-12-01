@@ -554,3 +554,12 @@ html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; 
 
 /* online series (v1.32) */
 .series-score{text-align:center;font-size:34px;margin:6px 0}
+
+/* 99+ OVR: rainbow (Preston, v1.36) */
+@keyframes rainbow { to { background-position: 200% 50%; } }
+.o-x { background: linear-gradient(90deg, #ff2d2d, #ff9a00, #f5d000, #1fc24b, #1f8bff, #7a3cff, #ff2dc8, #ff2d2d) 0 50% / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; -webkit-text-fill-color: transparent; animation: rainbow 3s linear infinite; font-weight: 800; }
+.ovr-badge.o-x { background: linear-gradient(90deg, #ff2d2d, #ff9a00, #f5d000, #1fc24b, #1f8bff, #7a3cff, #ff2dc8, #ff2d2d) 0 50% / 200% 100%; color: #fff !important; -webkit-text-fill-color: #fff; text-shadow: 0 1px 2px #0008; animation: rainbow 3s linear infinite; }
+.phead.tier-x { background: linear-gradient(120deg, #ff2d2d, #ff9a00, #f5d000, #1fc24b, #1f8bff, #7a3cff, #ff2dc8, #ff2d2d) 0 50% / 200% 100%; animation: rainbow 6s linear infinite; border-color: #7a3cff; box-shadow: 0 0 16px #7a3cff66; }
+.phead.tier-x h2, .phead.tier-x .muted, .phead.tier-x h2 .pname, .phead.tier-x h2 b { color: #fff !important; text-shadow: 0 1px 3px #0009; }
+.phead.tier-x .o-x { -webkit-text-fill-color: #fff; color: #fff !important; background: none; }
+@media (prefers-reduced-motion: reduce) { .o-x, .ovr-badge.o-x, .phead.tier-x { animation: none; } }

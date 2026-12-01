@@ -136,6 +136,9 @@ function freshSeasonState(base) {
     train: {}, trainedToday: [], teamTrainedToday: false,
     namesFrom: base.namesFrom, // name pool switch (see hydrate); carried across seasons
     genFrom: base.genFrom, // player generator v2 from this class year on (v1.35); 0 = everything
+    // online codes, series in progress, unsent results and the All-Time team outlive the season (v1.36: a new season
+    // used to drop them, so the next post made a second code for the same save)
+    online: base.online, onlineL: base.onlineL, series: base.series, seriesPending: base.seriesPending, legTeam: base.legTeam,
     careers: base.careers || {}, // pid -> season rows, see recordCareers
     highs: base.highs || {}, // pid -> career single-game highs [PTS, REB, AST, STL, BLK, 3PM]
     alumni: base.alumni || {}, // pid -> 'Name|POS' for everyone who played for you (names outlive the roster)
