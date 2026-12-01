@@ -1014,7 +1014,7 @@ export function simMMRound(ctx) {
   if (mm.champ) {
     const name = ctx.world.teams[mm.champ].school.name;
     const h = ctx.state.history.at(-1);
-    if (h) { h.mm = T.tourneyResult(mm, ctx.state.schoolId); h.champ = name; Object.assign(h, T.seasonRecord(ctx)); h.mmAw = T.mmAwards(ctx); }
+    if (h) { h.mmR = mmRounds(mm); h.mm = T.tourneyResult(mm, ctx.state.schoolId); h.champ = name; Object.assign(h, T.seasonRecord(ctx)); h.mmAw = T.mmAwards(ctx); }
     log(ctx, `${name} are national champions!${mm.champ === ctx.state.schoolId ? ' That is YOUR program. Cut down the nets.' : ''}`, 'event');
   }
   return { ok: true, msg: mm.champ ? 'Tournament over' : `${T.ROUND_NAMES[r]} done` };
@@ -1415,6 +1415,51 @@ function hofMigrate3(ctx) {
   for (const [sid, list] of Object.entries(st.hof)) { st.hof[sid] = []; for (const e of list) hofAdd(ctx, sid, e); if (!st.hof[sid].length) delete st.hof[sid]; }
   st.hofV = 3;
 }
+// ---------- All-time Hall of Fame across every school (v1.39, Preston) ----------
+// Score = HOF legacy (draft bonus + 3 x award points + a little production) + tournament points for every season he
+// played there. A title must beat a pile of deep runs: natty + three Elite 8s (116) > four Final Fours (72).
+const ATH_MM_PTS = { 7: 80, 6: 28, 5: 18, 4: 12, 3: 6, 2: 3, 1: 1, 0: 1 };
+const ATH_MM_TAG = { 7: '🏆', 6: 'Final', 5: 'FF', 4: 'E8', 3: 'S16' };
+// how far each team in the field got: 7 champion, 6 lost the final, 5 Final Four ... 1 Round of 64, 0 First Four
+function mmRounds(mm) {
+  const out = {};
+  for (const f of mm.field) out[f.sid] = 0;
+  for (const g of mm.games) for (const sid of [g.a, g.b]) if (sid in out) out[sid] = Math.max(out[sid], g.r);
+  if (mm.champ) out[mm.champ] = 7;
+  return out;
+}
+// round reached by a school in a past season; seasons before v1.39 only kept the champion, finalist and Final Four
+function mmReached(ctx, h, sid) {
+  if (h.mmR) return h.mmR[sid] ?? null;
+  if (h.champSid === sid) return 7;
+  if (h.final && ctx.schools[sid]?.name === h.final.l) return 6;
+  if ((h.ff || []).some((x) => x.sid === sid)) return 5;
+  return null;
+}
+export function allTimeHof(ctx, n = 100, onlySid = null) {
+  const st = ctx.state, me = st.schoolId;
+  hallOfFame(ctx, me); // runs the one-time backfill/migrations
+  const aw = awardIndex(ctx), H = st.history || [], out = [];
+  for (const [sid, list] of Object.entries(st.hof || {})) {
+    if (onlySid && sid !== onlySid) continue;
+    for (const e of list) {
+      const y1 = e[6], y2 = e[7];
+      let mmPts = 0; const runs = [];
+      for (const h of H) {
+        if (y1 == null || h.year < y1 || h.year > y2) continue;
+        const r = mmReached(ctx, h, sid);
+        if (r == null) continue;
+        mmPts += ATH_MM_PTS[r] || 0;
+        if (ATH_MM_TAG[r]) runs.push(`${ATH_MM_TAG[r]} ${h.year + 1}`);
+      }
+      const x = hofEntry(ctx, sid, e, aw);
+      out.push({ ...x, sid, school: ctx.schools[sid]?.name || sid, abbr: ctx.schools[sid]?.abbr || sid, mmPts, runs, score: x.legacy + mmPts });
+    }
+  }
+  out.sort((a, b) => b.score - a.score);
+  return out.slice(0, n).map((x, i) => ({ ...x, rank: i + 1 }));
+}
+
 // One legend as a player object (face, ratings) for his card and for legends games.
 export function hofPlayer(ctx, sid, pid) {
   const e = (ctx.state.hof?.[sid] || []).find((x) => x[0] === pid);

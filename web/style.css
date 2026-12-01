@@ -563,3 +563,7 @@ html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; 
 .phead.tier-x h2, .phead.tier-x .muted, .phead.tier-x h2 .pname, .phead.tier-x h2 b { color: #fff !important; text-shadow: 0 1px 3px #0009; }
 .phead.tier-x .o-x { -webkit-text-fill-color: #fff; color: #fff !important; background: none; }
 @media (prefers-reduced-motion: reduce) { .o-x, .ovr-badge.o-x, .phead.tier-x { animation: none; } }
+
+/* all-time HOF list (v1.39) */
+.hofname { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.stand.athof .aw-s { white-space: normal; }

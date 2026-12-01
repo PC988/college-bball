@@ -1230,7 +1230,7 @@ function bindPage(root) {
   });
   on('[data-sv]', (b) => { ui.seasonView = b.dataset.v; render(); });
   on('[data-mockmine]', (b) => { ui.mockMine = b.dataset.v === 'mine'; render(); });
-  on('[data-bestmine]', (b) => { ui.bestMine = b.dataset.v === 'mine'; render(); });
+  on('[data-bestmine]', (b) => { ui.bestMine = b.dataset.v === 'mine'; ui.bestMode = b.dataset.v; render(); });
   on('[data-ldmode]', (b) => { ui.ldMode = b.dataset.v; render(); });
   on('[data-ldcat]', (b) => { ui.ldCat = b.dataset.ldcat; render(); });
   on('[data-awyear]', (b) => { ui.awYear = b.dataset.awyear; render(); });
@@ -1345,11 +1345,19 @@ function renderSeason() {
   const v = ui.seasonView;
   let body = '';
   if (v === 'best') {
-    const me = ctx.state.schoolId, B = C.bestPlayers(ctx, 100), list = ui.bestMine ? C.bestPlayers(ctx, 99999).filter((x) => x.sid === me) : B;
+    const me = ctx.state.schoolId, mode = ui.bestMode || 'all', B = C.bestPlayers(ctx, 100), list = mode === 'mine' ? C.bestPlayers(ctx, 99999).filter((x) => x.sid === me) : B;
     const sc = (sid) => ctx.world.teams[sid].school;
+    if (mode === 'hof') {
+      const A = C.allTimeHof(ctx, 100);
+      body = `<div class="panel"><div class="kick">All-time greats · every school</div>
+        <div class="note">Draft spot, awards (x3) and tournament runs for every season at his school: 🏆 80 · lost final 28 · Final Four 18 · Elite 8 12 · Sweet 16 6. Elite 8 and Sweet 16 runs count from this season on: older seasons only kept the champion, finalist and Final Four.</div>
+        ${segHtml('bp2', [['all', 'Top 100'], ['mine', 'My team'], ['hof', 'All-Time HOF']], mode, 'data-bestmine')}
+        ${A.length ? `<table class="stand mock athof">${A.map((x) => `<tr class="${x.sid === me ? 'me' : ''}"><td class="n"><b>${x.rank}</b></td><td><button class="hofname" data-hofcard="${esc(x.sid)}|${esc(x.pid)}"><b>${esc(x.name)}</b></button> ${x.ovr ? ovc(x.ovr) : ''}
+          <div class="muted aw-s">${x.pos} · ${esc(x.abbr)} ${x.y1 != null ? `${x.y1}-${String(x.y2 + 1).slice(2)}` : ''} · ${x.pick ? `#${x.pick} pick` : 'pick unknown'} · ${x.awards.length} award${x.awards.length === 1 ? '' : 's'}${x.runs.length ? ` · ${esc(x.runs.join(', '))}` : ''} · <b>${x.score}</b> pts</div></td></tr>`).join('')}</table>` : '<div class="note">No Hall of Famers yet. Finish a season.</div>'}</div>`;
+    } else
     body = `<div class="panel"><div class="kick">Best players in college basketball</div>
       <div class="note">Ranked on OVR rank and performance rank together (production per game this season, 3+ games), so it takes both to sit at #1.${B[0]?.perfOn ? '' : ' No one has 3 games yet, so this is OVR only for now.'}</div>
-      ${segHtml('bp2', [['all', 'Top 100'], ['mine', 'My team']], ui.bestMine ? 'mine' : 'all', 'data-bestmine')}
+      ${segHtml('bp2', [['all', 'Top 100'], ['mine', 'My team'], ['hof', 'All-Time HOF']], mode, 'data-bestmine')}
       <table class="stand mock">${list.map((x) => `<tr class="${x.sid === me ? 'me' : ''}"><td class="n"><b>${x.rank}</b></td><td>${pname(x.pid, esc(fullName(x.p)))} ${ovc(x.o)}
         <div class="muted aw-s">${x.p.pos} · ${x.p.cls} · ${esc(sc(x.sid).abbr)} · ${x.GP ? `${x.ppg.toFixed(1)}/${x.rpg.toFixed(1)}/${x.apg.toFixed(1)}` : 'no games yet'} · OVR #${x.oRank}${x.prod != null ? ` · Perf #${x.pRank}` : ''}</div></td></tr>`).join('')}</table></div>`;
   }
