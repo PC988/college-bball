@@ -1308,12 +1308,14 @@ function renderTrain() {
   const drillBtns = (attr, cur) => `<div class="drills">${Object.entries(DRILLS).map(([id, d]) => `<button ${attr}="${id}" class="${id === cur ? 'on' : ''}">${d.label}</button>`).join('')}</div>`;
   const rp = C.repeatPlan(ctx);
   const rpWhat = [rp.team ? `Team ${DRILLS[rp.team].label}` : '', rp.solo ? `${rp.solo} solo session${rp.solo > 1 ? 's' : ''}` : ''].filter(Boolean).join(' + ');
-  const repeat = (st.trainLast || []).length && !st.over ? `<div class="panel"><div class="kick">Last training day</div>
+  const open = C.canTrain(ctx), mmOn = st.over && open;
+  const repeat = (st.trainLast || []).length && open ? `<div class="panel"><div class="kick">Last training day</div>
       ${rp.items.length ? `<div class="note">${esc(rpWhat)}</div><button class="btn primary wide" data-trainrepeat ${st.ap < rp.cost ? 'disabled' : ''}>${st.ap < rp.cost ? `Need ${rp.cost} AP to repeat (you have ${st.ap})` : `Repeat it · ${rp.cost} AP`}</button>` : '<div class="note">Already done today.</div>'}</div>` : '';
   root.innerHTML = `<h2>Training</h2>
     <div class="note">Uses the same AP as recruiting. 100 XP = +1 to a rating, up to the player's ceiling. Work ethic and youth earn XP faster.</div>
     ${repeat}
-    ${st.over ? '<div class="panel"><div class="note">The season is over. Training opens again next season.</div></div>' : `
+    ${mmOn ? '<div class="note"><b>March Madness:</b> AP refills every round while you are still dancing.</div>' : ''}
+    ${!open ? `<div class="panel"><div class="note">${st.mm && !st.mm.champ ? 'Your tournament run is over. Training opens again next season.' : 'The season is over. Training opens again next season.'}</div></div>` : `
     <div class="panel"><div class="kick">Team practice · ${TRAIN_COST.team} AP · once a day</div>
       ${drillBtns('data-tdrill', drill)}
       <div class="note">Trains ${DRILLS[drill].keys.map(KEY_NAME).join(', ')} for all ${roster.length} players.</div>
@@ -1333,7 +1335,7 @@ function sheetTrain() {
   return `<div class="phead"><div class="face-box">${faceSvg(p, { jersey: teamColor() })}</div><div><h2>${nmB(p)}</h2>
     <div class="muted">${p.pos} · ${p.cls} · ${ovc(ovr(p))} OVR</div><div style="margin-top:6px">${ethicTag(p)} <span class="muted">${xpMult(p).toFixed(2)}x XP</span></div></div></div>
     <div class="sec">${done ? 'Already trained today. Come back tomorrow.' : `Pick a drill · ${TRAIN_COST.solo} AP`}</div>
-    <div class="drills">${Object.entries(DRILLS).map(([id, d]) => `<button data-solo="${id}" ${done || ctx.state.over ? 'disabled' : ''}>${d.label}</button>`).join('')}</div>
+    <div class="drills">${Object.entries(DRILLS).map(([id, d]) => `<button data-solo="${id}" ${done || !C.canTrain(ctx) ? 'disabled' : ''}>${d.label}</button>`).join('')}</div>
     <div class="sec">Ratings · purple bar is XP toward the next point</div>
     ${keys.map((k) => rateRow(k, [val(k).cur, val(k).cur], PHYS.includes(k) ? 'phys' : '').replace('<small>/100</small>', `<small>/100 (${val(k).cap})</small>`) + xpBar(p, k)).join('')}`;
 }

@@ -291,8 +291,20 @@ function addInterest(ctx, rid, schoolId, amount) {
   m[schoolId] = Math.round(((m[schoolId] || 0) + amount) * 10) / 10; // no cap (v1.15): more work, bigger lead
 }
 
-function spend(ctx, cost) {
-  if (ctx.state.over) return 'The recruiting period is over.';
+// Training stays open through March Madness while your team is still playing (v1.38, Preston): AP refills every round.
+export function canTrain(ctx) {
+  const st = ctx.state, mm = st.mm, me = st.schoolId;
+  if (!st.over) return true;
+  if (!mm || mm.champ || !mm.field.some((f) => f.sid === me)) return false;
+  return !mm.games.some((g) => g.s && (g.a === me || g.b === me) && T.gameWinner(g) !== me); // still alive
+}
+function newTrainDay(st) {
+  st.ap = st.apMax; st.trainedToday = []; st.teamTrainedToday = false;
+  if (st.trainLog?.length) st.trainLast = st.trainLog;
+  st.trainLog = [];
+}
+function spend(ctx, cost, training = false) {
+  if (ctx.state.over && !(training && canTrain(ctx))) return 'The recruiting period is over.';
   if (ctx.state.ap < cost) return `Not enough AP (need ${cost}, have ${ctx.state.ap}).`;
   ctx.state.ap -= cost;
   return null;
@@ -830,6 +842,7 @@ export function endDay(ctx, choice = 'stay') {
     if (mineDeclared) log(ctx, `${mineDeclared} of your players declared for the draft. Open the offseason to try to keep them.`, 'event');
     log(ctx, `Signing day. You signed ${mine.length} of ${ctx.slots} spots.${walkOns ? ` ${walkOns} spot(s) will be filled by walk-ons.` : ''}`, 'commit');
     const mm = T.startTourney(ctx);
+    newTrainDay(st); // fresh AP for the tournament
     const me = mm.field.find((f) => f.sid === st.schoolId);
     log(ctx, me ? `Selection Sunday: you're in! ${me.seed} seed${me.region >= 0 ? ` in the ${T.REGIONS[me.region]}` : ' in the First Four'}.` : 'Selection Sunday: your name was not called. March Madness goes on without you.', 'event');
     return { ok: true, msg: 'Season over' };
@@ -891,12 +904,12 @@ export function setTactics(ctx, patch) {
 const trainRec = (st, pid) => (st.train[pid] ||= { xp: {}, up: {} });
 export function trainSolo(ctx, pid, drill) {
   const st = ctx.state;
-  if (st.over) return fail('The season is over.');
+  if (!canTrain(ctx)) return fail(st.over ? 'Training is closed: your season is over.' : 'The season is over.');
   if (!DRILLS[drill]) return fail('Pick a drill.');
   const p = ctx.world.teams[st.schoolId].roster.find((x) => x.id === pid);
   if (!p) return fail('Player not found.');
   if (st.trainedToday.includes(pid)) return fail(`${fullName(p)} already had a session today.`);
-  const err = spend(ctx, TRAIN_COST.solo); if (err) return fail(err);
+  const err = spend(ctx, TRAIN_COST.solo, true); if (err) return fail(err);
   st.trainedToday.push(pid);
   (st.trainLog ||= []).push([pid, drill]);
   const ups = trainPlayer(p, trainRec(st, pid), drill, 'solo');
@@ -912,7 +925,7 @@ export function repeatPlan(ctx) {
 }
 export function repeatTraining(ctx) {
   const st = ctx.state;
-  if (st.over) return fail('The season is over.');
+  if (!canTrain(ctx)) return fail('Training is closed: your season is over.');
   const plan = repeatPlan(ctx);
   if (!plan.items.length) return fail('Nothing to repeat.');
   if (st.ap < plan.cost) return fail(`You need ${plan.cost} AP to repeat it (you have ${st.ap}).`);
@@ -922,10 +935,10 @@ export function repeatTraining(ctx) {
 }
 export function trainTeam(ctx, drill) {
   const st = ctx.state;
-  if (st.over) return fail('The season is over.');
+  if (!canTrain(ctx)) return fail(st.over ? 'Training is closed: your season is over.' : 'The season is over.');
   if (!DRILLS[drill]) return fail('Pick a drill.');
   if (st.teamTrainedToday) return fail('The team already practiced today.');
-  const err = spend(ctx, TRAIN_COST.team); if (err) return fail(err);
+  const err = spend(ctx, TRAIN_COST.team, true); if (err) return fail(err);
   st.teamTrainedToday = true;
   (st.trainLog ||= []).push(['team', drill]);
   let ups = 0;
@@ -997,6 +1010,7 @@ export function simMMRound(ctx) {
   if (ui != null && !mm.games[ui].s) finishMMGame(ctx, T.mmGame(ctx, ui).sim2());
   const r = mm.round;
   T.playRound(ctx);
+  newTrainDay(ctx.state); // every round is a new day: AP refills
   if (mm.champ) {
     const name = ctx.world.teams[mm.champ].school.name;
     const h = ctx.state.history.at(-1);
