@@ -724,7 +724,7 @@ function byTeam(list) {
     <div class="list">${rs.map((r) => cardFor(r, { school: true })).join('')}</div>`).join('');
 }
 // OVR color bands (Preston, v1.16): grey <70, blue 70-79, green 80-85, purple 86-89, gold 90-94, red 95+.
-const oc = (v) => { v = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v; return typeof v !== 'number' ? '' : v >= 99 ? 'o-x' : v >= 95 ? 'o-r' : v >= 90 ? 'o-y' : v >= 86 ? 'o-p' : v >= 80 ? 'o-n' : v >= 70 ? 'o-b' : 'o-g'; };
+const oc = (v) => { v = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v; return typeof v !== 'number' ? '' : v >= 98 ? 'o-x' : v >= 95 ? 'o-r' : v >= 90 ? 'o-y' : v >= 86 ? 'o-p' : v >= 80 ? 'o-n' : v >= 70 ? 'o-b' : 'o-g'; };
 const ovc = (v) => `<b class="ovn ${oc(v)}">${v}</b>`; // a colored OVR number, anywhere
 const tierOf = (v) => oc(v).replace('o-', 'tier-');
 function cardFor(r, o) {
@@ -1230,6 +1230,7 @@ function bindPage(root) {
   });
   on('[data-sv]', (b) => { ui.seasonView = b.dataset.v; render(); });
   on('[data-mockmine]', (b) => { ui.mockMine = b.dataset.v === 'mine'; render(); });
+  on('[data-bestmine]', (b) => { ui.bestMine = b.dataset.v === 'mine'; render(); });
   on('[data-ldmode]', (b) => { ui.ldMode = b.dataset.v; render(); });
   on('[data-ldcat]', (b) => { ui.ldCat = b.dataset.ldcat; render(); });
   on('[data-awyear]', (b) => { ui.awYear = b.dataset.awyear; render(); });
@@ -1341,6 +1342,15 @@ function renderSeason() {
   const root = $('page-season');
   const v = ui.seasonView;
   let body = '';
+  if (v === 'best') {
+    const me = ctx.state.schoolId, B = C.bestPlayers(ctx, 100), list = ui.bestMine ? C.bestPlayers(ctx, 99999).filter((x) => x.sid === me) : B;
+    const sc = (sid) => ctx.world.teams[sid].school;
+    body = `<div class="panel"><div class="kick">Best players in college basketball</div>
+      <div class="note">Ranked on OVR rank and performance rank together (production per game this season, 3+ games), so it takes both to sit at #1.${B[0]?.perfOn ? '' : ' No one has 3 games yet, so this is OVR only for now.'}</div>
+      ${segHtml('bp2', [['all', 'Top 100'], ['mine', 'My team']], ui.bestMine ? 'mine' : 'all', 'data-bestmine')}
+      <table class="stand mock">${list.map((x) => `<tr class="${x.sid === me ? 'me' : ''}"><td class="n"><b>${x.rank}</b></td><td>${pname(x.pid, esc(fullName(x.p)))} ${ovc(x.o)}
+        <div class="muted aw-s">${x.p.pos} · ${x.p.cls} · ${esc(sc(x.sid).abbr)} · ${x.GP ? `${x.ppg.toFixed(1)}/${x.rpg.toFixed(1)}/${x.apg.toFixed(1)}` : 'no games yet'} · OVR #${x.oRank}${x.prod != null ? ` · Perf #${x.pRank}` : ''}</div></td></tr>`).join('')}</table></div>`;
+  }
   if (v === 'mock') {
     const hotLabel = ([P, R, A, S, B]) => [P >= 28 && `${P} pts`, R >= 15 && `${R} reb`, A >= 12 && `${A} ast`, S + B >= 8 && `${S} stl ${B} blk`].filter(Boolean).join(', ') || `${P}/${R}/${A}`;
     const me = ctx.state.schoolId, M = C.mockDraft(ctx, 60);
@@ -1485,7 +1495,7 @@ function renderSeason() {
     body = `${segHtml('hm', HIMODES, 'seasons', 'data-himode')}${done.length ? `<div class="filters">${done.map((d) => `<button data-hiyear="${d.year}" class="${d.year === yr ? 'on' : ''}">${sy(d.year)}</button>`).join('')}</div>${season}` : '<div class="note">Champions, rankings and award winners show up here once a season ends.</div>'}
       <div class="panel"><div class="kick">Your program</div>${h.length ? `<table class="stand"><tr><th>Season</th><th class="n">Record</th><th class="n">Conf</th><th class="n">Class</th><th>March</th><th class="n">Prestige</th></tr>${h.map((x) => `<tr><td>${x.year}-${String(x.year + 1).slice(2)}</td><td class="n">${x.W}-${x.L}</td><td class="n">${x.cW}-${x.cL}</td><td class="n">${x.signed}/${x.slots}</td><td class="muted">${esc(x.mm ? x.mm.replace('Lost in the ', '').replace('National champion', '🏆 Champs') : '—')}</td><td class="n">${x.prestige ? `${x.prestige[1]} <span class="muted">${sgn(x.prestige[1] - x.prestige[0])}</span>` : '—'}</td></tr>`).join('')}</table>` : '<div class="note">Your first season is in progress.</div>'}</div>`;
   }
-  root.innerHTML = `<h2>${ctx.state.year}-${String(ctx.state.year + 1).slice(2)} season</h2><div class="filters sv">${[['schedule', 'Schedule'], ['standings', 'Standings'], ['top25', 'Top 25'], ['leaders', 'Leaders'], ['mock', 'Mock Draft'], ['awards', 'Awards']].concat(ctx.state.mm ? [['mm', 'March Madness']] : [], [['history', 'History']]).map(([k, l]) => `<button data-sv="${k}" data-v="${k}" class="${k === v ? 'on' : ''}">${l}</button>`).join('')}</div>${body}`;
+  root.innerHTML = `<h2>${ctx.state.year}-${String(ctx.state.year + 1).slice(2)} season</h2><div class="filters sv">${[['schedule', 'Schedule'], ['standings', 'Standings'], ['top25', 'Top 25'], ['leaders', 'Leaders'], ['best', 'Best players'], ['mock', 'Mock Draft'], ['awards', 'Awards']].concat(ctx.state.mm ? [['mm', 'March Madness']] : [], [['history', 'History']]).map(([k, l]) => `<button data-sv="${k}" data-v="${k}" class="${k === v ? 'on' : ''}">${l}</button>`).join('')}</div>${body}`;
   bindPage(root);
 }
 

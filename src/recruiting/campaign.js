@@ -1470,6 +1470,29 @@ export function mockDraft(ctx, n = 60) {
   return out.slice(0, n).map((x, i) => ({ ...x, pick: i + 1 }));
 }
 
+// ---------- Best players (v1.37, Preston: "based off of ranking AND ovr") ----------
+// Every D1 player gets an OVR rank and a performance rank (production per game this season: PTS + 0.9 REB + 1.2 AST
+// + 1.5 STL + 1.5 BLK, 3+ games). The list sorts on the average of the two ranks, so it takes both to be #1.
+// Before anyone has 3 games, performance rank = OVR rank.
+export function bestPlayers(ctx, n = 100) {
+  const ps = ctx.season.playerStats || {}, all = [];
+  for (const [sid, t] of Object.entries(ctx.world.teams)) {
+    if (t.school.nonD1) continue;
+    for (const p of t.roster) {
+      const s = ps[p.id], GP = s?.GP || 0;
+      const prod = GP >= 3 ? (s.PTS + 0.9 * (s.ORB + s.DRB) + 1.2 * s.AST + 1.5 * s.STL + 1.5 * s.BLK) / GP : null;
+      all.push({ pid: p.id, p, sid, o: ovr(p), GP, prod, ppg: GP ? s.PTS / GP : 0, rpg: GP ? (s.ORB + s.DRB) / GP : 0, apg: GP ? s.AST / GP : 0 });
+    }
+  }
+  all.sort((a, b) => b.o - a.o || (b.prod ?? -1) - (a.prod ?? -1)).forEach((x, i) => { x.oRank = i + 1; });
+  const withGames = all.filter((x) => x.prod != null).sort((a, b) => b.prod - a.prod);
+  withGames.forEach((x, i) => { x.pRank = i + 1; });
+  for (const x of all) if (x.pRank == null) x.pRank = withGames.length ? withGames.length + x.oRank : x.oRank;
+  all.forEach((x) => { x.v = (x.oRank + x.pRank) / 2; });
+  all.sort((a, b) => a.v - b.v || a.oRank - b.oRank);
+  return all.slice(0, n).map((x, i) => ({ ...x, rank: i + 1, perfOn: withGames.length > 0 }));
+}
+
 // ---------- My Legends Team (v1.29): 5-12 of your own Hall of Famers with their own coaching ----------
 // Stored as state.legTeam = { pids: [hof pid, ...] (starters first), tactics: {...keyed by 'hof-<pid>'} }.
 export function myLegendsTeam(ctx) {
