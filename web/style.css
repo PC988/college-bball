@@ -400,8 +400,10 @@ button:not(:disabled):active, button.pressed { filter: brightness(.9); }
 .phead.tier-r { background: repeating-linear-gradient(115deg, #ffffff1f 0 6px, transparent 6px 16px), radial-gradient(circle at 80% 0%, #ffb36b 0, transparent 55%), linear-gradient(135deg, #ff7a6b, #b3141b); border-color: #8f0f15; box-shadow: 0 0 14px #e8453c66; }
 .phead.tier-r h2, .phead.tier-r .muted { color: #fff !important; }
 .phead.tier-r h2 .pname, .phead.tier-r h2 b { color: #fff; }
+/* v1.46 (Preston): no pill. On the red card the OVR (and its label) is white with a soft shadow so it reads on every stripe */
+.phead.tier-r .ovn { color: #fff !important; -webkit-text-fill-color: #fff; text-shadow: 0 1px 3px #0008; }
+.phead.tier-r div:has(> .ovn) { color: #fff; }
 /* v1.44: OVR number on a patterned tier card sits on a light pill, so dark-red / rainbow text never lands on a dark stripe */
-.phead[class*="tier-"]:not(.tier-x) .ovn { background: #ffffffe6; padding: 1px 8px; border-radius: 999px; box-shadow: 0 1px 3px #0002; }
 .pname { background: none; border: 0; padding: 0; font: inherit; color: var(--team); font-weight: 600; text-align: left; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--team) 35%, transparent); text-underline-offset: 2px; cursor: pointer; }
 body.sheet-over-live .sheet { z-index: 32; }
 body.sheet-over-live .scrim { z-index: 31; }

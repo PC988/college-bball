@@ -3,7 +3,7 @@ import { ovr } from './player.js';
 import { standings } from './season.js';
 
 export const LEADER_CATS = [
-  ['PTS', 'Points'], ['REB', 'Rebounds'], ['AST', 'Assists'], ['STL', 'Steals'], ['BLK', 'Blocks'],
+  ['PTS', 'Points'], ['REB', 'Rebounds'], ['ORB', 'Off. rebounds'], ['DRB', 'Def. rebounds'], ['AST', 'Assists'], ['STL', 'Steals'], ['BLK', 'Blocks'],
   ['TPM', '3-pointers made'], ['FGP', 'FG%'], ['TPP', '3P%'], ['FTP', 'FT%'], ['MIN', 'Minutes'],
 ];
 
@@ -23,8 +23,8 @@ export function statRows(world, season) {
     const g = s.GP, REB = s.ORB + s.DRB;
     rows.push({
       pid, p: hit.p, sid: hit.sid, school: hit.school, GP: g,
-      tot: { PTS: s.PTS, REB, AST: s.AST, STL: s.STL, BLK: s.BLK, TPM: s.TPM, MIN: s.MIN, DRB: s.DRB, FGM: s.FGM, FGA: s.FGA, TPA: s.TPA, FTM: s.FTM, FTA: s.FTA, TO: s.TO },
-      pg: { PTS: s.PTS / g, REB: REB / g, AST: s.AST / g, STL: s.STL / g, BLK: s.BLK / g, TPM: s.TPM / g, MIN: s.MIN / g, DRB: s.DRB / g, TO: s.TO / g },
+      tot: { PTS: s.PTS, REB, AST: s.AST, STL: s.STL, BLK: s.BLK, TPM: s.TPM, MIN: s.MIN, ORB: s.ORB, DRB: s.DRB, FGM: s.FGM, FGA: s.FGA, TPA: s.TPA, FTM: s.FTM, FTA: s.FTA, TO: s.TO },
+      pg: { PTS: s.PTS / g, REB: REB / g, AST: s.AST / g, STL: s.STL / g, BLK: s.BLK / g, TPM: s.TPM / g, MIN: s.MIN / g, ORB: s.ORB / g, DRB: s.DRB / g, TO: s.TO / g },
       FGP: s.FGA ? s.FGM / s.FGA : 0, TPP: s.TPA ? s.TPM / s.TPA : 0, FTP: s.FTA ? s.FTM / s.FTA : 0,
     });
   }
