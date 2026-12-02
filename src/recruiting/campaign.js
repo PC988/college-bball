@@ -1169,7 +1169,7 @@ function noteAlumni(ctx) {
 // ---------- prestige: programs rise and fall ----------
 // Each offseason every school's prestige moves on what it did: wins against what its prestige expects, how far it went
 // in March, its recruiting class, players drafted, and a slow pull back toward its historical level. Changes are
-// centered so the league as a whole doesn't drift. Tier counts never change (6 BB, 74 HM, 71 MM, 214 LM): at each
+// zero-sum (zeroSumDeltas): the league's total prestige never changes. Tier counts never change (6 BB, 74 HM, 71 MM, 214 LM): at each
 // tier line, up to two climbers swap places with two sliders when the climber now has the higher prestige.
 const TIER_ORDER = ['BB', 'HM', 'MM', 'LM'];
 const MM_PTS = { 'National champion': 9, 'Lost in the National Championship': 7.5, 'Lost in the Final Four': 6.5, 'Lost in the Elite Eight': 5, 'Lost in the Sweet 16': 3.5, 'Lost in the Round of 32': 2, 'Lost in the Round of 64': 1, 'Lost in the First Four': 0.5 };
@@ -1191,16 +1191,18 @@ export function prestigeReport(ctx) {
       march: mmRes ? MM_PTS[mmRes] ?? 1 : p >= 75 ? -2 : p >= 60 ? -1 : 0,
       recruiting: classRank[sid] <= 5 ? 2 : classRank[sid] <= 15 ? 1.5 : classRank[sid] <= 30 ? 1 : 0,
       draft: Math.min(2.5, 0.7 * (nba[sid] || 0)),
-      history: (base - p) * 0.08,
+      history: (base - p) * (p > base ? 0.15 : 0.08), // programs far above their history get pulled back harder
     };
     return { sid, name: t.school.name, tier: t.school.tier, p, W: r.W, L: r.L, mm: mmRes, cls: classRank[sid] || null, picks: nba[sid] || 0, parts, raw: Object.values(parts).reduce((a, b) => a + b, 0) };
   });
-  const mean = rows.reduce((a, x) => a + x.raw, 0) / rows.length;
-  for (const x of rows) {
-    x.delta = Math.round(clamp((x.raw - mean) * 0.7, -6, 6));
-    x.next = clamp(x.p + x.delta, 1, 99);
+  // Zero-sum: the league total only moves back toward the base total (old saves that leaked heal a little each year).
+  const baseTotal = rows.reduce((a, x) => a + (baseSchool(x.sid)?.prestige ?? x.p), 0), total = rows.reduce((a, x) => a + x.p, 0);
+  const deltas = zeroSumDeltas(rows.map((x) => ({ p: x.p, raw: x.raw, pull: x.parts.history })), clamp(baseTotal - total, -60, 60));
+  rows.forEach((x, i) => {
+    x.delta = deltas[i];
+    x.next = x.p + x.delta;
     x.nextTier = x.tier;
-  }
+  });
   // tier swaps at each line, counts fixed
   for (let i = 0; i < TIER_ORDER.length - 1; i++) {
     const hi = TIER_ORDER[i], lo = TIER_ORDER[i + 1];
@@ -1217,6 +1219,32 @@ export function prestigeReport(ctx) {
   const report = { rows, mine: rows.find((x) => x.sid === st.schoolId) };
   ctx._prestige = { year: st.year, n: Object.keys(st.commits).length + (st.nba?.length || 0) + (st.mm?.champ ? 1 : 0), r: report };
   return report;
+}
+// Integer prestige changes that sum to exactly `target` (0 = league total never changes). Each change is centered on
+// the league mean, x0.7. The on-court part (raw minus `pull`, the history pull) is softened near the ends (gains fade
+// from 79 up to nothing at 99, losses fade below 21); the history pull is not, so a program can't camp at 99. Limited to +-6 and to 1..99. Whatever those limits cut is handed to the teams with room left, in proportion to that
+// room, and rounding hands out the last whole points by largest remainder.
+export function zeroSumDeltas(items, target = 0) {
+  const n = items.length;
+  if (!n) return [];
+  const perf = items.map((x) => x.raw - (x.pull || 0));
+  const mPerf = perf.reduce((a, b) => a + b, 0) / n, mPull = items.reduce((a, x) => a + (x.pull || 0), 0) / n;
+  const lo = items.map((x) => Math.max(-6, 1 - x.p)), hi = items.map((x) => Math.min(6, 99 - x.p));
+  target = clamp(Math.round(target), lo.reduce((a, b) => a + b, 0), hi.reduce((a, b) => a + b, 0));
+  const d = items.map((x, i) => {
+    let t = (perf[i] - mPerf) * 0.7;
+    t *= t > 0 ? clamp((99 - x.p) / 20, 0, 1) : clamp((x.p - 1) / 20, 0, 1);
+    return clamp(t + ((x.pull || 0) - mPull) * 0.7, lo[i], hi[i]);
+  });
+  const resid = target - d.reduce((a, b) => a + b, 0);
+  const room = d.map((v, i) => (resid > 0 ? hi[i] - v : v - lo[i]));
+  const roomSum = room.reduce((a, b) => a + b, 0);
+  if (roomSum > 0) for (let i = 0; i < n; i++) d[i] = clamp(d[i] + resid * room[i] / roomSum, lo[i], hi[i]);
+  const out = d.map(Math.floor);
+  let left = target - out.reduce((a, b) => a + b, 0); // 0..n whole points still to hand out
+  const order = d.map((v, i) => i).sort((a, b) => (d[b] - out[b]) - (d[a] - out[a]) || a - b);
+  for (const i of order) { if (left <= 0) break; if (out[i] < hi[i]) { out[i]++; left--; } }
+  return out;
 }
 function applyPrestige(ctx) {
   const st = ctx.state;

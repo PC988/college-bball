@@ -11,7 +11,8 @@
     "test": "node tools/validate.js",
     "build:web": "node tools/bundle-web.mjs",
     "build:map": "node tools/build-map.mjs data/us-states.json",
-    "test:recruiting": "node tests/recruiting-sim.js"
+    "test:recruiting": "node tests/recruiting-sim.js",
+    "test:prestige": "node tests/prestige-sim.js"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",
