@@ -1350,6 +1350,8 @@ function knownUndrafted(ctx, sid, e) {
   const D = draftIndex(ctx), y = e[7];
   return y != null && (D.known.has(y) || (sid === ctx.state.schoolId && (D.mineKnown.has(y) || (ctx.state.history || []).some((h) => h.year === y))));
 }
+const HOF_STAR = 93;
+const hofOvr = (e) => { if (!e[12]) return 0; const r = unpackRatings(e[12]); return ovr({ pos: e[2], ...r }); };
 function hofAdd(ctx, sid, e) {
   const st = ctx.state;
   if (knownUndrafted(ctx, sid, e)) return;
@@ -1357,7 +1359,10 @@ function hofAdd(ctx, sid, e) {
   const list = ((st.hof ||= {})[sid] ||= []).filter((x) => x[0] !== e[0]);
   list.push(e);
   list.sort((a, b) => b[5] - a[5]);
-  st.hof[sid] = list.slice(0, hofKeep(ctx, sid));
+  // v1.42: a school's Hall keeps its top legacies plus every 93+ OVR player, so the All-Time list never loses a star
+  // (older versions kept 8 by stats + awards and silently dropped one-and-done top picks with their ratings)
+  const keep = hofKeep(ctx, sid);
+  st.hof[sid] = list.filter((x, i) => i < keep || hofOvr(x) >= HOF_STAR);
 }
 function induct(ctx, sid, p, aw) {
   const L = legacyAt(ctx, p.id, sid, aw);
