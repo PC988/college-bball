@@ -214,6 +214,9 @@ input { width: 100%; font: inherit; font-size: 17px; color: var(--ink); backgrou
 .box { border-collapse: collapse; font-size: 14px; min-width: 640px; }
 .box th, .box td { padding: 8px 6px; border-bottom: 1px solid #0000000f; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .box th { color: var(--muted); font-weight: 600; font-size: 13px; }
+/* v1.50: tighter box score columns so STL/BLK fit on a phone; rebounds read "8 3/5" */
+.box th:not(:first-child), .box td:not(:first-child) { padding-left: 4px; padding-right: 4px; }
+.box td .od { color: var(--muted); font-size: 12px; font-weight: 500; }
 .box th:first-child, .box td:first-child { text-align: left; position: sticky; left: 0; background: var(--navy2); }
 .box tr.tot td { font-weight: 800; border-top: 1px solid var(--line); }
 .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); background: #e9edf2; border-top: 1px solid #d7dee7; padding-bottom: var(--safe-b); z-index: 6; }
