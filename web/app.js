@@ -1419,6 +1419,7 @@ function renderSeason() {
       ${list.length ? `<div class="panel"><div class="kick">National awards</div><table class="stand aw">${grp('major').map((a) => row(a)).join('')}</table></div>
       <div class="panel"><div class="kick">Best at each position</div><table class="stand aw">${grp('position').map((a) => row(a)).join('')}</table></div>
       ${['First', 'Second', 'Third'].map((n) => `<div class="panel"><div class="kick">All-America ${n} Team</div><table class="stand aw">${team(n).map((a) => row(a, '')).join('')}</table></div>`).join('')}
+      ${grp('allfr').length ? `<div class="panel"><div class="kick">All-Freshman Team</div><table class="stand aw">${grp('allfr').map((a) => row(a, '')).join('')}</table></div>` : ''}
       <div class="panel"><div class="kick">Conference Players of the Year</div><table class="stand aw">${grp('conf').map((a) => row(a, a.conf || a.award)).join('')}</table></div>` : '<div class="note">Play some games first.</div>'}`;
   }
   if (v === 'mm' && ctx.state.mm) body = bracketHtml();
@@ -1707,8 +1708,16 @@ function sheetCeremony() {
     return `<div class="panel cere"><div class="kick">${esc(name)}</div><div class="podium">${step(at(2))}${step(at(1))}${step(at(3))}</div>
       <div class="note" style="text-align:center"><b>${esc(w.name)}</b> · ${w.pos} · ${w.cls} · ${esc(w.line)}</div></div>`;
   }).join('');
+  // v1.48 (Preston): every award at the ceremony. Teams and conference winners as one list each, below the podiums.
+  const who = (a) => (findPlayer(a.pid) ? pname(a.pid, esc(a.name)) : esc(a.name));
+  const row = (a, label) => `<tr class="${a.sid === me ? 'me' : ''}"><td>${label ? `<div class="aw-l">${esc(label)}</div>` : ''}${who(a)} <span class="muted">${a.pos} · ${a.cls} · ${esc(a.school)}</span><div class="muted aw-s">${esc(a.line)}</div></td></tr>`;
+  const team = (kick, list) => (list.length ? `<div class="panel"><div class="kick">${esc(kick)}</div><table class="stand aw">${list.map((a) => row(a, '')).join('')}</table></div>` : '');
+  const teams = ['First', 'Second', 'Third'].map((n) => team(`All-America ${n} Team`, aw.filter((a) => a.award === `All-America ${n} Team`))).join('')
+    + team('All-Freshman Team', aw.filter((a) => a.group === 'allfr'));
+  const confs = aw.filter((a) => a.group === 'conf').sort((a, b) => (a.conf || a.award).localeCompare(b.conf || b.award));
+  const confHtml = confs.length ? `<div class="panel"><div class="kick">Conference Players of the Year</div><table class="stand aw">${confs.map((a) => row(a, a.conf || a.award)).join('')}</table></div>` : '';
   return `<h2>${ctx.state.year}-${String(ctx.state.year + 1).slice(2)} Awards Ceremony</h2>
-    ${awards || '<div class="note">No awards this year.</div>'}
+    ${awards || '<div class="note">No awards this year.</div>'}${teams}${confHtml}
     ${ctx.state.mm && !ctx.state.mm.champ ? '<button class="btn primary wide" data-goto="today">On to March Madness</button>' : '<button class="btn primary wide" data-close>Done</button>'}`;
 }
 

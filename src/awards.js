@@ -91,6 +91,11 @@ export function computeAwards(world, season) {
       if (x) out.push(entry(`All-America ${n} Team`, 'allam', x.r));
     }
   });
+  // All-Freshman Team (v1.48): best freshman at each position
+  for (const pos of ['PG', 'SG', 'SF', 'PF', 'C']) {
+    const x = poy.find((y) => y.r.p.cls === 'FR' && y.r.p.pos === pos);
+    if (x) out.push(entry('All-Freshman Team', 'allfr', x.r));
+  }
   for (const conf of world.conferences) {
     const best = poy.find((x) => x.r.school.conference === conf.id);
     if (best) out.push({ ...entry(`${conf.name} Player of the Year`, 'conf', best.r), conf: conf.name });
