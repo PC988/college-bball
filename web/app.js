@@ -1516,7 +1516,7 @@ function sheetBox() {
   const mineSide = res.home.schoolId === ctx.state.schoolId ? 'home' : 'away';
   const sideKey = ui.boxSide || mineSide;
   const s = res[sideKey];
-  const cols = [['MIN', (p) => p.MIN], ['PTS', (p) => p.PTS], ['REB', (p) => p.ORB + p.DRB], ['OR', (p) => p.ORB], ['DR', (p) => p.DRB], ['AST', (p) => p.AST], ['FG', (p) => `${p.FGM}-${p.FGA}`], ['3P', (p) => `${p.TPM}-${p.TPA}`], ['FT', (p) => `${p.FTM}-${p.FTA}`], ['STL', (p) => p.STL], ['BLK', (p) => p.BLK], ['TO', (p) => p.TO], ['PF', (p) => p.PF], ['+/-', (p) => (p.PM > 0 ? '+' : '') + p.PM]];
+  const cols = [['MIN', (p) => p.MIN], ['PTS', (p) => p.PTS], ['REB O/D', (p) => `${p.ORB}/${p.DRB}`], ['AST', (p) => p.AST], ['STL', (p) => p.STL], ['BLK', (p) => p.BLK], ['FG', (p) => `${p.FGM}-${p.FGA}`], ['3P', (p) => `${p.TPM}-${p.TPA}`], ['FT', (p) => `${p.FTM}-${p.FTA}`], ['TO', (p) => p.TO], ['PF', (p) => p.PF], ['+/-', (p) => (p.PM > 0 ? '+' : '') + p.PM]];
   const pct = (m, a) => (a ? Math.round((m / a) * 100) : 0);
   const t = { ...s.totals, MIN: Math.round(s.totals.SEC / 60) };
   const head = `<h2>${esc(res.away.abbr)} ${res.away.score}, ${esc(res.home.abbr)} ${res.home.score}${res.periods > 2 ? ` <span class="muted">(${res.periods === 3 ? 'OT' : res.periods - 2 + 'OT'})</span>` : ''}</h2>
@@ -1861,7 +1861,7 @@ function sheetGamePlayer() {
   return `<div class="phead ${tierOf(o)}"><div class="face-box">${faceSvg(p, { jersey: t.color || '#5b6b7d' })}</div><div><h2>${esc(fullName(p))}</h2>
     <div class="muted">${p.pos} · ${fmtHeight(p.ht)} · ${esc(t.name)}</div><div style="margin-top:6px">OVR ${ovc(o)}</div></div></div>
     <div class="sec">This game</div>
-    <table class="stand"><tr><th>MIN</th><th>PTS</th><th>REB</th><th>OR</th><th>DR</th><th>AST</th><th>FG</th><th>3P</th><th>FT</th></tr><tr><td>${Math.round((l.SEC || 0) / 60)}</td><td><b>${l.PTS || 0}</b></td><td>${(l.ORB || 0) + (l.DRB || 0)}</td><td>${l.ORB || 0}</td><td>${l.DRB || 0}</td><td>${l.AST || 0}</td><td>${pct(l.FGM, l.FGA)}</td><td>${pct(l.TPM, l.TPA)}</td><td>${pct(l.FTM, l.FTA)}</td></tr></table>
+    <table class="stand"><tr><th>MIN</th><th>PTS</th><th>REB O/D</th><th>AST</th><th>STL</th><th>BLK</th><th>FG</th><th>3P</th><th>FT</th></tr><tr><td>${Math.round((l.SEC || 0) / 60)}</td><td><b>${l.PTS || 0}</b></td><td>${l.ORB || 0}/${l.DRB || 0}</td><td>${l.AST || 0}</td><td>${l.STL || 0}</td><td>${l.BLK || 0}</td><td>${pct(l.FGM, l.FGA)}</td><td>${pct(l.TPM, l.TPA)}</td><td>${pct(l.FTM, l.FTA)}</td></tr></table>
     <div class="sec">Ratings</div>${SKILLS.map((k) => rateRow(k, [p.skills[k].cur, p.skills[k].cur])).join('')}${PHYS.map((k) => rateRow(k, [p.phys[k].cur, p.phys[k].cur], 'phys')).join('')}`;
 }
 
@@ -1893,7 +1893,7 @@ function renderLiveBox() {
   if (live.view !== 'box') return;
   const gm = live.gm;
   const now = Date.now();
-  const cols = [['PTS', (l) => l.PTS], ['REB', (l) => l.ORB + l.DRB], ['OR', (l) => l.ORB], ['DR', (l) => l.DRB], ['AST', (l) => l.AST], ['FG', (l) => `${l.FGM}-${l.FGA}`], ['3P', (l) => `${l.TPM}-${l.TPA}`], ['FT', (l) => `${l.FTM}-${l.FTA}`], ['MIN', (l) => Math.round(l.SEC / 60)], ['PF', (l) => l.PF]];
+  const cols = [['PTS', (l) => l.PTS], ['REB O/D', (l) => `${l.ORB || 0}/${l.DRB || 0}`], ['AST', (l) => l.AST], ['STL', (l) => l.STL || 0], ['BLK', (l) => l.BLK || 0], ['FG', (l) => `${l.FGM}-${l.FGA}`], ['3P', (l) => `${l.TPM}-${l.TPA}`], ['FT', (l) => `${l.FTM}-${l.FTA}`], ['MIN', (l) => Math.round(l.SEC / 60)], ['PF', (l) => l.PF]];
   const sideHtml = (key) => {
     const sd = gm.sides[key];
     const tot = sd.players.reduce((t, ps) => { for (const k in ps.line) t[k] = (t[k] || 0) + ps.line[k]; return t; }, {});
