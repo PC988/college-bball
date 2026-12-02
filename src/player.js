@@ -134,9 +134,73 @@ for (const pos of Object.keys(ARCH2)) for (const a of Object.values(ARCH2[pos]))
 }
 // every (position, archetype) slot, for spreading archetypes across a recruit class
 export const ARCH_SLOTS = Object.entries(ARCH2).flatMap(([pos, as]) => Object.entries(as).map(([k, a]) => [pos, k, a.w]));
+
+// ---- Generator v3 (Preston, Hoopland-style variety): v2's 35 archetypes plus 17 more (52), and A-potential recruits
+// blend in a second archetype ("Slashing Sharpshooter"). Layup is pulled down a little more so only finishers max it.
+// Saves keep v2 for every class generated before gen3From (see campaign.js), so nothing already made changes.
+const SKILL_BIAS3 = { TPT: 0, MID: 0, LAY: -3, DNK: -1, DRB: -1 };
+const ARCH3_ADD = {
+  PG: {
+    ball_hawk: A(6, { STL: 18, DRB: 10, TPT: 4, FTS: 4, LAY: 2, PAS: 4, MID: 0, DRE: -4, DNK: -14, INS: -16, ORE: -14, BLK: -16 }, { SPD: 10 }),
+    all_around: A(4, { LAY: 6, DRB: 8, TPT: 8, MID: 6, PAS: 8, FTS: 6, STL: 4, DRE: 2, DNK: -6, INS: -12, ORE: -12, BLK: -14 }),
+  },
+  SG: {
+    three_and_d: A(10, { TPT: 16, STL: 14, DRE: 2, FTS: 6, LAY: -2, MID: 0, DRB: -6, PAS: -8, DNK: -8, INS: -14, ORE: -12, BLK: -10 }, { SPD: 4, STM: 6 }),
+    spot_up: A(8, { TPT: 20, FTS: 14, MID: 6, LAY: -4, DRB: -8, PAS: -8, STL: 0, DNK: -12, INS: -14, ORE: -14, DRE: -8, BLK: -18 }),
+    perimeter_stopper: A(6, { STL: 16, DRE: 6, TPT: 4, LAY: 2, FTS: 2, DRB: 2, MID: -2, PAS: -2, DNK: -6, INS: -14, ORE: -10, BLK: -8 }, { SPD: 8, STM: 6 }),
+    ball_hawk: A(5, { STL: 18, DRB: 8, TPT: 6, FTS: 2, LAY: 2, PAS: 0, MID: 0, DRE: -2, DNK: -10, INS: -14, ORE: -12, BLK: -14 }, { SPD: 10 }),
+  },
+  SF: {
+    spot_up: A(7, { TPT: 20, FTS: 12, MID: 6, DRE: 2, LAY: -4, DRB: -8, PAS: -8, STL: -2, DNK: -8, INS: -10, ORE: -10, BLK: -8 }),
+    defensive_specialist: A(6, { STL: 14, BLK: 10, DRE: 10, LAY: 2, PAS: 0, DNK: 2, TPT: -8, MID: -8, FTS: -4, DRB: -8, INS: -6, ORE: 0 }, { SPD: 6, STM: 6 }),
+    mid_range: A(5, { MID: 18, FTS: 10, DRB: 6, TPT: 2, LAY: 2, PAS: 0, STL: 0, DNK: -6, INS: -6, ORE: -10, DRE: -4, BLK: -10 }),
+    stretch_forward: A(5, { TPT: 16, MID: 12, FTS: 8, DRE: 6, LAY: 0, DNK: -4, DRB: -6, PAS: -6, STL: -4, INS: -6, ORE: -6, BLK: -6 }),
+  },
+  PF: {
+    rim_protector: A(6, { BLK: 18, DRE: 12, DNK: 6, ORE: 4, INS: 2, LAY: -4, MID: -10, TPT: -16, FTS: -8, DRB: -16, PAS: -10, STL: -6 }, { STR: 6 }),
+    rim_runner: A(6, { DNK: 18, ORE: 10, LAY: 6, BLK: 6, DRE: 4, INS: 0, FTS: -6, MID: -10, TPT: -16, DRB: -12, PAS: -10, STL: -4 }, { SPD: 8 }),
+    interior_defender: A(5, { BLK: 14, DRE: 12, INS: 10, ORE: 4, DNK: 2, LAY: 0, MID: -8, TPT: -18, FTS: -8, DRB: -16, PAS: -10, STL: -6 }, { STR: 10 }),
+    high_flyer: A(4, { DNK: 18, LAY: 10, DRB: 4, TPT: 2, FTS: 0, STL: 2, BLK: 2, ORE: 0, DRE: -2, MID: -4, PAS: -8, INS: -6 }, { SPD: 12 }),
+  },
+  C: {
+    interior_defender: A(7, { BLK: 14, DRE: 12, INS: 10, ORE: 4, DNK: 2, LAY: 0, MID: -8, TPT: -20, FTS: -8, DRB: -18, PAS: -10, STL: -8 }, { STR: 10 }),
+    inside_out: A(5, { INS: 12, TPT: 12, MID: 6, LAY: 2, DRE: 6, FTS: 4, DNK: 0, ORE: 0, BLK: 0, PAS: -8, STL: -10, DRB: -14 }),
+    athletic_finisher: A(5, { DNK: 16, LAY: 8, BLK: 6, ORE: 6, DRE: 4, INS: 0, MID: -8, TPT: -16, FTS: -8, DRB: -12, PAS: -10, STL: -4 }, { SPD: 8 }),
+  },
+};
+const ARCH3 = {};
+for (const pos of Object.keys(ARCH2)) {
+  ARCH3[pos] = {};
+  for (const [k, a] of Object.entries({ ...ARCH2[pos], ...ARCH3_ADD[pos] })) {
+    const mean = SKILLS.reduce((t, x) => t + (a.s[x] || 0), 0) / SKILLS.length;
+    ARCH3[pos][k] = { w: a.w, s: a.s, p: a.p,
+      o: Object.fromEntries(SKILLS.map((x) => [x, Math.min(ARCH_MAX2, ((a.s[x] || 0) - mean) * ARCH_SPREAD2) + (SKILL_BIAS3[x] || 0)])) };
+  }
+}
+// A-potential (90+) recruits blend in a second archetype from their position: 65% primary, 35% second.
+const BLEND_POT = 90, BLEND_W = 0.35;
+const slotsOf = (t) => Object.entries(t).flatMap(([pos, as]) => Object.entries(as).map(([k, a]) => [pos, k, a.w]));
+export const archSlots = (gen) => (gen === 3 ? ARCH3_SLOTS : ARCH_SLOTS);
+const ARCH3_SLOTS = slotsOf(ARCH3);
 const ARCH_NAMES = { three_and_d: '3-and-D', two_way: '2-way guard', three_level: '3-level scorer', mid_range: 'mid-range specialist',
-  inside_out: 'inside-out scorer', stretch_four: 'stretch 4', stretch_five: 'stretch 5' };
-export const archLabel = (k) => ARCH_NAMES[k] || String(k || '').replace(/_/g, ' ');
+  inside_out: 'inside-out scorer', stretch_four: 'stretch 4', stretch_five: 'stretch 5', spot_up: 'spot-up shooter' };
+// adjective for the blended (second) archetype: "slashing sharpshooter"
+const ARCH_ADJ = {
+  floor_general: 'playmaking', scoring_guard: 'scoring', combo_guard: 'combo', sharpshooter: 'sharpshooting', defensive_pest: 'pesky',
+  crafty_guard: 'crafty', three_level: '3-level', slasher: 'slashing', shot_creator: 'shot-creating', two_way: '2-way',
+  mid_range: 'mid-range', high_flyer: 'high-flying', wing_scorer: 'scoring', three_and_d: '3-and-D', athletic_wing: 'athletic',
+  perimeter_stopper: 'lockdown', point_forward: 'playmaking', stretch_four: 'stretch', post_scorer: 'post-scoring',
+  glass_cleaner: 'glass-cleaning', athletic_finisher: 'athletic', inside_out: 'inside-out', rim_protector: 'rim-protecting',
+  rim_runner: 'rim-running', rebounder: 'rebounding', stretch_five: 'stretch', passing_big: 'passing', ball_hawk: 'ball-hawking',
+  all_around: 'all-around', spot_up: 'spot-up', defensive_specialist: 'defensive', stretch_forward: 'stretch',
+  interior_defender: 'interior',
+};
+// archetype is a key ("slasher") or, for blended v3 recruits, "primary/second" ("sharpshooter/slasher")
+export const archLabel = (k) => {
+  const [a, b] = String(k || '').split('/');
+  const base = ARCH_NAMES[a] || a.replace(/_/g, ' ');
+  return b ? `${ARCH_ADJ[b] || b.replace(/_/g, ' ')} ${base}` : base;
+};
 
 // Potential score (1-100) to letter, school grading scale
 export function gradeOf(score) {
@@ -209,12 +273,20 @@ export function newPlayerId(rng) {
 export function generatePlayer(rng, opts = {}) {
   const pos = opts.pos || rng.pick(POSITIONS);
   const cls = opts.cls || rng.pick(CLASSES);
-  const gen = opts.gen || GEN, table = gen === 2 ? ARCH2 : ARCH;
+  const gen = opts.gen || GEN, table = gen === 3 ? ARCH3 : gen === 2 ? ARCH2 : ARCH;
   const archs = Object.keys(table[pos]);
-  const archetype = opts.archetype && table[pos][opts.archetype] ? opts.archetype
-    : gen === 2 ? rng.weighted(archs, archs.map((k) => table[pos][k].w)) : rng.pick(archs);
-  const arch = table[pos][archetype];
+  const prim = opts.archetype && table[pos][String(opts.archetype).split('/')[0]] ? String(opts.archetype).split('/')[0]
+    : gen >= 2 ? rng.weighted(archs, archs.map((k) => table[pos][k].w)) : rng.pick(archs);
+  let archetype = prim, arch = table[pos][prim];
   const potential = clamp(Math.round(opts.potential ?? 72 + rng.normal() * 11), 1, 100);
+  if (gen === 3 && potential >= BLEND_POT) {
+    const others = archs.filter((k) => k !== prim);
+    const sec = rng.weighted(others, others.map((k) => table[pos][k].w)), b = table[pos][sec];
+    archetype = `${prim}/${sec}`;
+    const mix = (x, y) => (1 - BLEND_W) * (x || 0) + BLEND_W * (y || 0);
+    arch = { o: Object.fromEntries(SKILLS.map((k) => [k, mix(arch.o[k], b.o[k])])),
+      p: Object.fromEntries(PHYS.map((k) => [k, mix(arch.p[k], b.p[k])])) };
+  }
   const peak = peakFromPotential(potential);
 
   // body
@@ -225,7 +297,7 @@ export function generatePlayer(rng, opts = {}) {
   // caps: peak + archetype offset + jitter, then shift so OVR(cap) ~= peak
   const skills = {};
   for (const k of SKILLS) {
-    const cap = peak + (gen === 2 ? arch.o[k] : (arch.s[k] || 0) * ARCH_SPREAD + (SKILL_BIAS[k] || 0)) + rng.normal() * 5;
+    const cap = peak + (gen >= 2 ? arch.o[k] : (arch.s[k] || 0) * ARCH_SPREAD + (SKILL_BIAS[k] || 0)) + rng.normal() * 5;
     skills[k] = { cur: 0, cap };
   }
   // shift caps so OVR(cap) ~= peak, accounting for the 99 ceiling on single skills

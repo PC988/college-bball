@@ -1,7 +1,7 @@
 // High school recruit class. True ratings are generated from the seed and stay hidden;
 // the user only ever sees ranges from src/recruiting/scouting.js.
 import { makeRng, jscSort } from '../rng.js';
-import { generatePlayer, ovr, ARCH_SLOTS } from '../player.js';
+import { generatePlayer, ovr, archSlots } from '../player.js';
 import NAMES from '../../data/names.json' with { type: 'json' };
 
 const HS_FIRST = ['Central', 'North', 'South', 'East', 'West', 'Lincoln', 'Washington', 'Roosevelt', 'Jefferson', 'Kennedy', 'Riverside',
@@ -32,7 +32,7 @@ export function generateRecruitClass(seed, year, gen = 1) {
   const rng = makeRng(`${seed}:recruits:${year}`);
   const states = Object.entries(NAMES.stateWeights);
   const recruits = [];
-  if (gen === 2) return finishClass(rng, diverseClass(rng, states));
+  if (gen >= 2) return finishClass(rng, diverseClass(rng, states, gen));
   for (let i = 0; i < CLASS_SIZE; i++) {
     const [state] = rng.weighted(states, states.map(([, w]) => w));
     const potential = classPotential(rng.next());
@@ -48,7 +48,8 @@ export function generateRecruitClass(seed, year, gen = 1) {
 // archetypes from a shuffled deck of all 35 position/archetype slots, so the top ~35 hold every type once and the
 // top 175 hold each type about 5 times. Everyone below that draws by rarity weight.
 const DECK_ROUNDS = 5;
-function diverseClass(rng, states) {
+function diverseClass(rng, states, gen = 2) {
+  const ARCH_SLOTS = archSlots(gen);
   const base = [];
   for (let i = 0; i < CLASS_SIZE; i++) {
     const [state] = rng.weighted(states, states.map(([, w]) => w));
@@ -60,7 +61,7 @@ function diverseClass(rng, states) {
     deck.forEach(([pos, archetype], j) => { const b = order[r * ARCH_SLOTS.length + j]; if (b) Object.assign(b, { pos, archetype }); });
   }
   return base.map((b) => {
-    const p = generatePlayer(rng, { cls: 'HS', potential: b.potential, pos: b.pos, archetype: b.archetype, gen: 2 });
+    const p = generatePlayer(rng, { cls: 'HS', potential: b.potential, pos: b.pos, archetype: b.archetype, gen });
     p.home = b.state;
     p.state = b.state;
     return p;

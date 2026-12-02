@@ -136,6 +136,7 @@ function freshSeasonState(base) {
     train: {}, trainedToday: [], teamTrainedToday: false,
     namesFrom: base.namesFrom, // name pool switch (see hydrate); carried across seasons
     genFrom: base.genFrom, // player generator v2 from this class year on (v1.35); 0 = everything
+    gen3From: base.gen3From, // generator v3 (52 archetypes + blends) from this class year on; 0 = everything
     // online codes, series in progress, unsent results and the All-Time team outlive the season (v1.36: a new season
     // used to drop them, so the next post made a second code for the same save)
     online: base.online, onlineL: base.onlineL, series: base.series, seriesPending: base.seriesPending, legTeam: base.legTeam,
@@ -152,6 +153,7 @@ export function createCampaign({ seed = 2026, schoolId, scout }) {
   const state = freshSeasonState({ seed, schoolId, scout, year: 2026 });
   state.namesFrom = 0; // new careers use the big name pool everywhere
   state.genFrom = 0; // and the v2 generator (35 archetypes)
+  state.gen3From = 0; // and v3 (52 archetypes, blended elite recruits)
   const ctx = hydrate(state);
   state.scoutAt = ctx.school.state;
   setupAI(ctx);
@@ -169,7 +171,9 @@ export function hydrate(state) {
   // the class generated after next season's rollover is the first with the 35 archetypes.
   if (state.genFrom == null) state.genFrom = (state.year || 2026) + 2;
   useNames(oldWorld ? 1 : 2);
-  useGen(state.genFrom === 0 ? 2 : 1);
+  // v3 (52 archetypes + blends): same rule, first used by the class generated after next season's rollover
+  if (state.gen3From == null) state.gen3From = (state.year || 2026) + 2;
+  useGen(state.gen3From === 0 ? 3 : state.genFrom === 0 ? 2 : 1);
   const world = createWorld(state.seed);
   useNames(2);
   if (state.year) world.year = state.year;
@@ -190,7 +194,7 @@ export function hydrate(state) {
   const season = newSeasonState(world, state.seed);
   const school = world.teams[state.schoolId].school;
   useNames(state.namesFrom && world.year + 1 < state.namesFrom ? 1 : 2);
-  const clsGen = world.year + 1 >= state.genFrom ? 2 : 1;
+  const clsGen = world.year + 1 >= state.gen3From ? 3 : world.year + 1 >= state.genFrom ? 2 : 1;
   useGen(clsGen);
   const cls = generateRecruitClass(state.seed, world.year + 1, clsGen);
   useNames(2); // anything generated from here on (walk-ons, new players) uses the big pool
