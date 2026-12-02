@@ -1350,7 +1350,7 @@ function renderSeason() {
     if (mode === 'hof') {
       const A = C.allTimeHof(ctx, 100);
       body = `<div class="panel"><div class="kick">All-time greats · every school</div>
-        <div class="note">OVR counts most (+30 for every point above 80), then draft spot, awards (x3) and tournament runs for every season at his school: 🏆 80 · lost final 28 · Final Four 18 · Elite 8 12 · Sweet 16 6. Elite 8 and Sweet 16 runs count from this season on: older seasons only kept the champion, finalist and Final Four.</div>
+        <div class="note">Ranked on OVR first (100 pts per point above 70), then draft spot (#1 pick 90, top 5 75, lottery 60, 1st round 35, 2nd 15), then awards and tournament runs as small tiebreakers (title 30, final 12, Final Four 8, Elite 8 5).</div>
         ${segHtml('bp2', [['all', 'Top 100'], ['mine', 'My team'], ['hof', 'All-Time HOF']], mode, 'data-bestmine')}
         ${A.length ? `<table class="stand mock athof">${A.map((x) => `<tr class="${x.sid === me ? 'me' : ''}"><td class="n"><b>${x.rank}</b></td><td><button class="hofname" data-hofcard="${esc(x.sid)}|${esc(x.pid)}"><b>${esc(x.name)}</b></button> ${x.ovr ? ovc(x.ovr) : ''}
           <div class="muted aw-s">${x.pos} · ${esc(x.abbr)} ${x.y1 != null ? `${x.y1}-${String(x.y2 + 1).slice(2)}` : ''} · ${x.pick ? `#${x.pick} pick` : 'pick unknown'} · ${x.awards.length} award${x.awards.length === 1 ? '' : 's'}${x.runs.length ? ` · ${esc(x.runs.join(', '))}` : ''} · <b>${x.score}</b> pts</div></td></tr>`).join('')}</table>` : '<div class="note">No Hall of Famers yet. Finish a season.</div>'}</div>`;

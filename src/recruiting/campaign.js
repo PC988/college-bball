@@ -1418,7 +1418,10 @@ function hofMigrate3(ctx) {
 // ---------- All-time Hall of Fame across every school (v1.39, Preston) ----------
 // Score = HOF legacy (draft bonus + 3 x award points + a little production) + tournament points for every season he
 // played there. A title must beat a pile of deep runs: natty + three Elite 8s (116) > four Final Fours (72).
-const ATH_MM_PTS = { 7: 80, 6: 28, 5: 18, 4: 12, 3: 6, 2: 3, 1: 1, 0: 1 };
+const ATH_MM_PTS = { 7: 30, 6: 12, 5: 8, 4: 5, 3: 2, 2: 1, 1: 0, 0: 0 };
+// v1.41 (Preston: "weight overall the HIGHEST, next is draft pick, awards much smaller"): one OVR point (100) is
+// worth more than the best draft spot (90), which beats any normal award or tournament haul.
+const ATH_DRAFT = (pick) => (!pick ? 0 : pick === 1 ? 90 : pick <= 5 ? 75 : pick <= 14 ? 60 : pick <= 30 ? 35 : 15);
 const ATH_MM_TAG = { 7: '🏆', 6: 'Final', 5: 'FF', 4: 'E8', 3: 'S16' };
 // how far each team in the field got: 7 champion, 6 lost the final, 5 Final Four ... 1 Round of 64, 0 First Four
 function mmRounds(mm) {
@@ -1453,8 +1456,9 @@ export function allTimeHof(ctx, n = 100, onlySid = null) {
         if (ATH_MM_TAG[r]) runs.push(`${ATH_MM_TAG[r]} ${h.year + 1}`);
       }
       const x = hofEntry(ctx, sid, e, aw);
-      const ovrPts = x.ovr ? 30 * Math.max(0, x.ovr - 80) : 0; // v1.40 (Preston): OVR weighs heavily, +30 per point above 80
-      out.push({ ...x, sid, school: ctx.schools[sid]?.name || sid, abbr: ctx.schools[sid]?.abbr || sid, mmPts, ovrPts, runs, score: x.legacy + mmPts + ovrPts });
+      const ovrPts = x.ovr ? 100 * Math.max(0, x.ovr - 70) : 0, draftPts = ATH_DRAFT(x.pick);
+      const awardPts = Math.round(0.5 * x.awards.reduce((a, w) => a + w.pts, 0));
+      out.push({ ...x, sid, school: ctx.schools[sid]?.name || sid, abbr: ctx.schools[sid]?.abbr || sid, mmPts, ovrPts, draftPts, awardPts, runs, score: ovrPts + draftPts + awardPts + mmPts });
     }
   }
   out.sort((a, b) => b.score - a.score);
