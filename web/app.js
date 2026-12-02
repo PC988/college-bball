@@ -1806,24 +1806,24 @@ function careerTable(pid) {
   if (!rows.length) return '';
   const pct = (m, a) => (a ? `${Math.round((m / a) * 100)}` : '-');
   const pg = (v, n) => (n ? (v / n).toFixed(1) : '-');
-  const head = '<tr><th>Season</th><th>GP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>FG%</th><th>3P%</th><th>FT%</th></tr>';
+  const head = '<tr><th>Season</th><th>GP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>FGA</th><th>FG%</th><th>3PA</th><th>3P%</th><th>FT%</th></tr>';
   const yr = (y) => `${y}-${String(y + 1).slice(2)}`;
   const col = (r) => r.filter((x) => x[0] !== C.CAREER_HS);
   let body = '';
   for (const r of rows) {
     if (r[0] === C.CAREER_HS) {
       const t = (v) => (v / 10).toFixed(1);
-      body += `<tr class="hs"><td>HS senior</td><td>${r[1]}</td><td>-</td><td>${t(r[2])}</td><td>${t(r[3])}</td><td>${t(r[4])}</td><td>${t(r[5])}</td><td>${t(r[6])}</td><td>${r[7]}</td><td>${r[8] < 0 ? '-' : r[8]}</td><td>${r[9]}</td></tr>`;
+      body += `<tr class="hs"><td>HS senior</td><td>${r[1]}</td><td>-</td><td>${t(r[2])}</td><td>${t(r[3])}</td><td>${t(r[4])}</td><td>${t(r[5])}</td><td>${t(r[6])}</td><td>-</td><td>${r[7]}</td><td>-</td><td>${r[8] < 0 ? '-' : r[8]}</td><td>${r[9]}</td></tr>`;
       continue;
     }
     const [y, GP, MIN, PTS, REB, AST, STL, BLK, FGM, FGA, TPM, TPA, FTM, FTA, mine, live] = r;
-    body += `<tr class="${mine ? 'mine' : ''}"><td>${yr(y)}${live ? ' <small>now</small>' : ''}</td><td>${GP}</td><td>${pg(MIN, GP)}</td><td><b>${pg(PTS, GP)}</b></td><td>${pg(REB, GP)}</td><td>${pg(AST, GP)}</td><td>${pg(STL, GP)}</td><td>${pg(BLK, GP)}</td><td>${pct(FGM, FGA)}</td><td>${pct(TPM, TPA)}</td><td>${pct(FTM, FTA)}</td></tr>`;
+    body += `<tr class="${mine ? 'mine' : ''}"><td>${yr(y)}${live ? ' <small>now</small>' : ''}</td><td>${GP}</td><td>${pg(MIN, GP)}</td><td><b>${pg(PTS, GP)}</b></td><td>${pg(REB, GP)}</td><td>${pg(AST, GP)}</td><td>${pg(STL, GP)}</td><td>${pg(BLK, GP)}</td><td>${pg(FGA, GP)}</td><td>${pct(FGM, FGA)}</td><td>${pg(TPA, GP)}</td><td>${pct(TPM, TPA)}</td><td>${pct(FTM, FTA)}</td></tr>`;
   }
   const cr = col(rows);
   if (cr.length > 1) {
     const sum = (i) => cr.reduce((a, r) => a + r[i], 0);
     const GP = sum(1);
-    body += `<tr class="tot"><td>Career</td><td>${GP}</td><td>${pg(sum(2), GP)}</td><td>${pg(sum(3), GP)}</td><td>${pg(sum(4), GP)}</td><td>${pg(sum(5), GP)}</td><td>${pg(sum(6), GP)}</td><td>${pg(sum(7), GP)}</td><td>${pct(sum(8), sum(9))}</td><td>${pct(sum(10), sum(11))}</td><td>${pct(sum(12), sum(13))}</td></tr>`;
+    body += `<tr class="tot"><td>Career</td><td>${GP}</td><td>${pg(sum(2), GP)}</td><td>${pg(sum(3), GP)}</td><td>${pg(sum(4), GP)}</td><td>${pg(sum(5), GP)}</td><td>${pg(sum(6), GP)}</td><td>${pg(sum(7), GP)}</td><td>${pg(sum(9), GP)}</td><td>${pct(sum(8), sum(9))}</td><td>${pg(sum(11), GP)}</td><td>${pct(sum(10), sum(11))}</td><td>${pct(sum(12), sum(13))}</td></tr>`;
   }
   return `<div class="sec">Career · per game</div><div class="scroll"><table class="box career">${head}${body}</table></div>`;
 }
