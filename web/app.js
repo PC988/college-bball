@@ -786,10 +786,10 @@ function rateRow(key, range, cls = '') {
   if (!range) return `<div class="rate ${cls} unk"><div class="top"><span>${esc(SKILL_NAMES[key] || key)}</span>
     <span class="val q">?<small>/100</small></span></div><div class="track"></div></div>`;
   const [lo, hi] = range;
-  const exact = lo === hi;
+  const exact = lo === hi, max = exact && lo >= 100; // a 100 rating is rainbow (v1.44)
   return `<div class="rate ${cls}"><div class="top"><span>${esc(SKILL_NAMES[key] || key)}</span>
-    <span class="val ${exact ? 'exact' : ''}">${exact ? lo : `${lo}-${hi}`}<small>/100</small></span></div>
-    <div class="track"><div class="fill" style="width:${lo}%"></div>${exact ? '' : `<div class="unc" style="left:${lo}%;width:${Math.max(1, hi - lo)}%"></div>`}</div></div>`;
+    <span class="val ${max ? 'r100' : exact ? 'exact' : ''}">${exact ? lo : `${lo}-${hi}`}<small>/100</small></span></div>
+    <div class="track"><div class="fill${max ? ' r100' : ''}" style="width:${lo}%"></div>${exact ? '' : `<div class="unc" style="left:${lo}%;width:${Math.max(1, hi - lo)}%"></div>`}</div></div>`;
 }
 
 // Senior season averages: public, everyone sees them, scouting not needed.

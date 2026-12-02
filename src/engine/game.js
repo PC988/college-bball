@@ -50,6 +50,11 @@ export function shotShares(onCourt, baseW, tend) {
 const isGuard = (p) => p.pos === 'PG' || p.pos === 'SG';
 const isBig = (p) => p.pos === 'PF' || p.pos === 'C';
 
+// Signature skill (v1.44): a skill at 100 defines how he plays. sig(ps, k, m) = m if his 100 is in k, else 1.
+const sigOf = (p) => Object.keys(p.skills).find((k) => p.skills[k].cur >= 100) || null;
+const sig = (ps, k, m) => (ps.r.sig === k ? m : 1);
+const USAGE_SIG = new Set(['TPT', 'MID', 'LAY', 'DNK', 'INS', 'DRB', 'FTS']);
+
 function derive(p) {
   const s = (k) => p.skills[k].cur + OVR_SHIFT; // engine was calibrated on the old, 8-higher scale
   const ph = (k) => p.phys[k].cur;
@@ -65,7 +70,7 @@ function derive(p) {
     stl: s('STL'), blk: s('BLK'),
     orb: s('ORE') * (1 + (p.ht - 78) * 0.035),
     drb: s('DRE') * (1 + (p.ht - 78) * 0.035),
-    dunk: s('DNK'), hs, off, stm: ph('STM'),
+    dunk: s('DNK'), hs, off, stm: ph('STM'), sig: sigOf(p),
   };
 }
 
@@ -228,12 +233,12 @@ export class Game {
     if (ftMiss) pOrb *= 0.45;
     pOrb = clamp(pOrb, 0.1, 0.5);
     if (this.rng.chance(pOrb)) {
-      const r = this.weighted(off.onCourt, (ps) => Math.max(1, ps.r.orb) ** 2);
+      const r = this.weighted(off.onCourt, (ps) => Math.max(1, ps.r.orb) ** 2 * sig(ps, 'ORE', 2));
       r.line.ORB++;
       this.emit(offKey, 'oreb', `Offensive rebound by ${r.name}.`, { pid: r.p.id, note: this.interactive ? `${r.line.ORB + r.line.DRB} reb` : undefined });
       return { offensive: true, rebounder: r };
     }
-    const r = this.weighted(def.onCourt, (ps) => Math.max(1, ps.r.drb) ** 2);
+    const r = this.weighted(def.onCourt, (ps) => Math.max(1, ps.r.drb) ** 2 * sig(ps, 'DRE', 2));
     r.line.DRB++;
     this.emit(defKey, 'dreb', `Defensive rebound by ${r.name}.`, { pid: r.p.id, note: this.interactive ? `${r.line.ORB + r.line.DRB} reb` : undefined });
     return { offensive: false, rebounder: r };
@@ -361,7 +366,7 @@ export class Game {
     if (this.clock <= 35 && this.clock > 0) len = Math.max(2, this.clock - this.rng.int(0, 3));
 
     // turnover check
-    const handler = this.weighted(off.onCourt, (ps) => (ps.r.handle + ps.r.pass) ** 2);
+    const handler = this.weighted(off.onCourt, (ps) => (ps.r.handle + ps.r.pass) ** 2 * sig(ps, 'DRB', 1.5));
     const defPer = def.onCourt.reduce((s, ps) => s + this.eff(ps, ps.r.perD), 0) / 5;
     let pTO = 0.175 + (60 - this.eff(handler, (handler.r.handle + handler.r.pass) / 2)) * 0.0022 + (defPer - 55) * 0.0018;
     if (def.tactics.defense === 'press') pTO += 0.03;
@@ -370,9 +375,10 @@ export class Game {
     // a called play: the ball is in his hands and the set is drawn up, so fewer giveaways
     const called = this.forced && this.forced.side === offKey && this.forced.pid ? off.onCourt.find((ps) => ps.p.id === this.forced.pid) : null;
     if (called) pTO *= 0.6;
+    pTO *= sig(handler, 'DRB', 0.6);
     if (this.rng.chance(clamp(pTO, called ? 0.04 : 0.07, 0.3))) {
       this.tick(len * 0.6);
-      const stealer = this.weighted(def.onCourt, (ps) => Math.max(1, ps.r.stl) ** 2);
+      const stealer = this.weighted(def.onCourt, (ps) => Math.max(1, ps.r.stl) ** 2 * sig(ps, 'STL', 2));
       const pSteal = clamp(0.48 + (stealer.r.stl - 60) * 0.006 + (def.tactics.defense === 'press' ? 0.06 : 0), 0.25, 0.75);
       const loser = called || (this.rng.chance(0.7) ? handler : this.weighted(off.onCourt, (ps) => 1 + ps.r.off));
       loser.line.TO++;
@@ -394,7 +400,7 @@ export class Game {
       used = len * 0.4;
       this.tick(used);
       const fouler = this.weighted(def.onCourt, () => 1);
-      const fouled = this.weighted(off.onCourt, (ps) => 1 + ps.r.off);
+      const fouled = this.weighted(off.onCourt, (ps) => (1 + ps.r.off) * sig(ps, 'FTS', 2));
       this.foul(def, fouler, false);
       this.emit(defKey, 'foul', `Foul on ${fouler.name}.`, { pid: fouler.p.id });
       if (def.teamFouls >= 7) {
@@ -441,7 +447,7 @@ export class Game {
     const forcedPs = forced && off.onCourt.find((ps) => ps.p.id === forced.pid);
     if (forcedPs) shooter = forcedPs;
     else if (putback && r.chance(0.6)) shooter = putback;
-    else shooter = this.weighted(off.onCourt, shotShares(off.onCourt, (ps) => Math.exp((this.eff(ps, ps.r.off) - 60) / 18 + mm(ps) / 12), off.tactics.shotTend));
+    else shooter = this.weighted(off.onCourt, shotShares(off.onCourt, (ps) => Math.exp((this.eff(ps, ps.r.off) - 60) / 18 + mm(ps) / 12) * (USAGE_SIG.has(ps.r.sig) ? 1.35 : 1), off.tactics.shotTend));
 
     const s = shooter.r;
     const base = { rim: 0.35, post: 0.12, mid: 0.19, three: 0.3 };
@@ -451,6 +457,9 @@ export class Game {
       mid: base.mid * Math.exp((this.eff(shooter, s.mid) - 60) / 14),
       three: base.three * Math.exp((this.eff(shooter, s.three) - 56) / 12),
     };
+    // signature skill: he hunts that shot
+    w.three *= sig(shooter, 'TPT', 2.5); w.mid *= sig(shooter, 'MID', 2.5);
+    w.rim *= sig(shooter, 'LAY', 2) * sig(shooter, 'DNK', 1.6); w.post *= sig(shooter, 'INS', isBig(shooter.p) ? 2.5 : 6);
     const edge = mm(shooter);
     if (edge) { w.post *= Math.exp(edge / 4); w.rim *= 1 + edge * 0.05; }
     if (focus === 'inside') { w.rim *= 1.3; w.post *= 1.4; w.three *= 0.78; }
@@ -488,13 +497,13 @@ export class Game {
     if (press && type === 'rim') pMake += 0.03;
     pMake = clamp(pMake, 0.05, 0.85);
 
-    const isDunk = type === 'rim' && shooter.p.ht >= 77 && r.chance(clamp((s.dunk - 45) / 80, 0, 0.6));
+    const isDunk = type === 'rim' && (s.sig === 'DNK' ? r.chance(0.9) : shooter.p.ht >= 77 && r.chance(clamp((s.dunk - 45) / 80, 0, 0.6)));
     const label = { rim: isDunk ? 'dunk' : 'layup', post: 'post hook', mid: 'jumper', three: 'three-pointer' }[type];
     const pts = type === 'three' ? 3 : 2;
 
     // block
     if (type !== 'three') {
-      const blocker = this.weighted(defenders, (ps) => (Math.max(1, ps.r.blk) * (0.5 + ps.r.hs / 100)) ** 2);
+      const blocker = this.weighted(defenders, (ps) => (Math.max(1, ps.r.blk) * (0.5 + ps.r.hs / 100)) ** 2 * sig(ps, 'BLK', 2));
       const pBlk = { rim: 0.06, post: 0.055, mid: 0.018 }[type] * Math.exp((this.eff(blocker, blocker.r.blk) - 68) / 22);
       if (r.chance(clamp(pBlk, 0, 0.25))) {
         shooter.line.FGA++;
@@ -505,7 +514,7 @@ export class Game {
     }
 
     // shooting foul
-    const pFoul = { rim: 0.25, post: 0.21, mid: 0.07, three: 0.022 }[type] + this.homeEdge(offKey) * 0.005;
+    const pFoul = ({ rim: 0.25, post: 0.21, mid: 0.07, three: 0.022 }[type] + this.homeEdge(offKey) * 0.005) * sig(shooter, 'FTS', 1.8);
     const fouled = r.chance(pFoul);
     const made = r.chance(fouled ? pMake * 0.42 : pMake);
     if (fouled) {
@@ -531,7 +540,7 @@ export class Game {
       const isPutback = putback && shooter === putback;
       const pAst = isPutback ? 0.05 : { rim: 0.45, post: 0.2, mid: 0.33, three: 0.78 }[type] * (0.86 + off.onCourt.reduce((t, ps) => t + ps.r.pass, 0) / 5 / 220);
       if (r.chance(clamp(pAst, 0, 0.95))) {
-        assister = this.weighted(off.onCourt.filter((ps) => ps !== shooter), (ps) => Math.max(1, ps.r.pass) ** 4 * (ps.p.pos === 'PG' ? 1.6 : 1));
+        assister = this.weighted(off.onCourt.filter((ps) => ps !== shooter), (ps) => Math.max(1, ps.r.pass) ** 4 * (ps.p.pos === 'PG' ? 1.6 : 1) * sig(ps, 'PAS', 2.5));
       }
       this.recordMake(offKey, shooter, type, pts, label, assister);
       return 'made';

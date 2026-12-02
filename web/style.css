@@ -400,6 +400,8 @@ button:not(:disabled):active, button.pressed { filter: brightness(.9); }
 .phead.tier-r { background: repeating-linear-gradient(115deg, #ffffff1f 0 6px, transparent 6px 16px), radial-gradient(circle at 80% 0%, #ffb36b 0, transparent 55%), linear-gradient(135deg, #ff7a6b, #b3141b); border-color: #8f0f15; box-shadow: 0 0 14px #e8453c66; }
 .phead.tier-r h2, .phead.tier-r .muted { color: #fff !important; }
 .phead.tier-r h2 .pname, .phead.tier-r h2 b { color: #fff; }
+/* v1.44: OVR number on a patterned tier card sits on a light pill, so dark-red / rainbow text never lands on a dark stripe */
+.phead[class*="tier-"]:not(.tier-x) .ovn { background: #ffffffe6; padding: 1px 8px; border-radius: 999px; box-shadow: 0 1px 3px #0002; }
 .pname { background: none; border: 0; padding: 0; font: inherit; color: var(--team); font-weight: 600; text-align: left; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--team) 35%, transparent); text-underline-offset: 2px; cursor: pointer; }
 body.sheet-over-live .sheet { z-index: 32; }
 body.sheet-over-live .scrim { z-index: 31; }
@@ -559,6 +561,10 @@ html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; 
 @keyframes rainbow { to { background-position: 200% 50%; } }
 .o-x { background: linear-gradient(90deg, #ff2d2d, #ff9a00, #f5d000, #1fc24b, #1f8bff, #7a3cff, #ff2dc8, #ff2d2d) 0 50% / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; -webkit-text-fill-color: transparent; animation: rainbow 3s linear infinite; font-weight: 800; }
 .ovr-badge.o-x { background: linear-gradient(90deg, #ff2d2d, #ff9a00, #f5d000, #1fc24b, #1f8bff, #7a3cff, #ff2dc8, #ff2d2d) 0 50% / 200% 100%; color: #fff !important; -webkit-text-fill-color: #fff; text-shadow: 0 1px 2px #0008; animation: rainbow 3s linear infinite; }
+/* 100 rating: rainbow bar + number (v1.44, signature skills) */
+.track .fill.r100 { background: linear-gradient(90deg, #ff2d2d, #ff9a00, #f5d000, #1fc24b, #1f8bff, #7a3cff, #ff2dc8, #ff2d2d) 0 50% / 200% 100% !important; animation: rainbow 3s linear infinite; }
+.rate .val.r100 { background: linear-gradient(90deg, #ff2d2d, #ff9a00, #f5d000, #1fc24b, #1f8bff, #7a3cff, #ff2dc8, #ff2d2d) 0 50% / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; animation: rainbow 3s linear infinite; }
+.rate .val.r100 small { -webkit-text-fill-color: var(--muted); }
 .phead.tier-x { background: linear-gradient(120deg, #ff2d2d, #ff9a00, #f5d000, #1fc24b, #1f8bff, #7a3cff, #ff2dc8, #ff2d2d) 0 50% / 200% 100%; animation: rainbow 6s linear infinite; border-color: #7a3cff; box-shadow: 0 0 16px #7a3cff66; }
 .phead.tier-x h2, .phead.tier-x .muted, .phead.tier-x h2 .pname, .phead.tier-x h2 b { color: #fff !important; text-shadow: 0 1px 3px #0009; }
 .phead.tier-x .o-x { -webkit-text-fill-color: #fff; color: #fff !important; background: none; }

@@ -1,7 +1,7 @@
 // High school recruit class. True ratings are generated from the seed and stay hidden;
 // the user only ever sees ranges from src/recruiting/scouting.js.
 import { makeRng, jscSort } from '../rng.js';
-import { generatePlayer, ovr, archSlots } from '../player.js';
+import { generatePlayer, ovr, archSlots, SKILLS } from '../player.js';
 import NAMES from '../../data/names.json' with { type: 'json' };
 
 const HS_FIRST = ['Central', 'North', 'South', 'East', 'West', 'Lincoln', 'Washington', 'Roosevelt', 'Jefferson', 'Kennedy', 'Riverside',
@@ -28,7 +28,27 @@ export function classPotential(q) {
   return 50;
 }
 
-export function generateRecruitClass(seed, year, gen = 1) {
+export function generateRecruitClass(seed, year, gen = 1, sig = false) {
+  const out = makeClass(seed, year, gen);
+  if (sig) addSignatures(seed, year, out.recruits);
+  return out;
+}
+
+// Signature skills (v1.44, Preston): the top 2-3 recruits of a class each get one skill at 100/100. Any of the 12,
+// archetype or not (a 6'0" shooter can have a 100 dunk). A 100 skill drives how he plays (see engine/game.js sigOf).
+// Own rng stream, applied after the class is built, so nothing else in the class changes.
+function addSignatures(seed, year, recruits) {
+  const rng = makeRng(`${seed}:sig:${year}`);
+  const n = rng.chance(0.5) ? 3 : 2;
+  const top = recruits.slice().sort((a, b) => a.rank - b.rank).slice(0, n);
+  for (const r of top) {
+    const k = rng.pick(SKILLS);
+    r.skills[k] = { cur: 100, cap: 100 };
+    r.sig = k;
+  }
+}
+
+function makeClass(seed, year, gen) {
   const rng = makeRng(`${seed}:recruits:${year}`);
   const states = Object.entries(NAMES.stateWeights);
   const recruits = [];
