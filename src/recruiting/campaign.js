@@ -1453,7 +1453,8 @@ export function allTimeHof(ctx, n = 100, onlySid = null) {
         if (ATH_MM_TAG[r]) runs.push(`${ATH_MM_TAG[r]} ${h.year + 1}`);
       }
       const x = hofEntry(ctx, sid, e, aw);
-      out.push({ ...x, sid, school: ctx.schools[sid]?.name || sid, abbr: ctx.schools[sid]?.abbr || sid, mmPts, runs, score: x.legacy + mmPts });
+      const ovrPts = x.ovr ? 30 * Math.max(0, x.ovr - 80) : 0; // v1.40 (Preston): OVR weighs heavily, +30 per point above 80
+      out.push({ ...x, sid, school: ctx.schools[sid]?.name || sid, abbr: ctx.schools[sid]?.abbr || sid, mmPts, ovrPts, runs, score: x.legacy + mmPts + ovrPts });
     }
   }
   out.sort((a, b) => b.score - a.score);
