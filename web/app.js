@@ -873,14 +873,15 @@ function sheetNeeds() {
   const signed = C.commitsFor(ctx, ctx.state.schoolId).map((id) => ctx.byId[id]);
   const offered = C.userOffers(ctx).map((id) => ctx.byId[id]).filter((r) => !ctx.state.commits[r.id]);
   const count = (list) => Object.fromEntries(['PG', 'SG', 'SF', 'PF', 'C'].map((p) => [p, list.filter((x) => x.pos === p).length]));
-  const stay = count(roster.filter((p) => p.cls !== 'SR')), inc = count(signed);
+  const back = roster.filter((p) => p.cls !== 'SR');
+  const stay = count(back.filter((p) => !p.walkOn)), wo = count(back.filter((p) => p.walkOn)), inc = count(signed);
   return `<h2>Class Needs</h2>
     <div class="note">${ctx.slots} scholarships open (max 5 per class). Up to ${C.MAX_OFFERS} offers out at once. Walk-ons don't hold a scholarship and can be cut in the offseason.</div>
     <div class="facts"><div class="fact"><div class="k">Open</div><div class="v">${ctx.slots}</div></div><div class="fact"><div class="k">Signed</div><div class="v">${signed.length}</div></div><div class="fact"><div class="k">Offers out</div><div class="v">${offered.length}/${C.MAX_OFFERS}</div></div></div>
     <div class="sec">Leaving: graduating seniors</div>
     ${seniors.map((p) => `<div class="needs-row"><span>${nmB(p)}</span><b>${p.pos} · ${ovc(ovr(p))} OVR</b></div>`).join('') || '<div class="note">None</div>'}
-    <div class="sec">Next year's depth by position (returning + signed)</div>
-    ${['PG', 'SG', 'SF', 'PF', 'C'].map((p) => `<div class="needs-row"><span>${p}</span><b style="color:${stay[p] + inc[p] < 2 ? 'var(--red)' : 'inherit'}">${stay[p]} returning${inc[p] ? ` + ${inc[p]} signed` : ''}${stay[p] + inc[p] < 2 ? ' · need' : ''}</b></div>`).join('')}
+    <div class="sec">Next year's depth by position (scholarship players; walk-ons don't count toward need)</div>
+    ${['PG', 'SG', 'SF', 'PF', 'C'].map((p) => { const need = stay[p] + inc[p] < 2; return `<div class="needs-row"><span>${p}</span><b style="color:${need ? 'var(--red)' : 'inherit'}">${stay[p]} returning${inc[p] ? ` + ${inc[p]} signed` : ''}${wo[p] ? ` + ${wo[p]} walk-on` : ''}${need ? ' · need' : ''}</b></div>`; }).join('')}
     <div class="sec">Signed</div><div class="list">${signed.map((r) => cardFor(r)).join('') || '<div class="note">Nobody yet.</div>'}</div>
     <div class="sec">Offers out</div><div class="list">${offered.map((r) => cardFor(r)).join('') || '<div class="note">No open offers.</div>'}</div>`;
 }
